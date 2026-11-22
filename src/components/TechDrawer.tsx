@@ -1,0 +1,138 @@
+import { AnimatePresence, motion } from "motion/react";
+import { Activity, Cpu, Layers3, Loader2, Play, ScanLine, Sigma, X, Zap } from "lucide-react";
+import type { BenchmarkResult, LayerVisibility, RealtimeTelemetry, SimulationParameters } from "../engine/types";
+
+interface TechDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  layers: LayerVisibility;
+  onLayersChange: (layers: LayerVisibility) => void;
+  onRunBenchmark: () => void;
+  benchmark: BenchmarkResult | null;
+  benchmarkRunning: boolean;
+  parameters: SimulationParameters;
+  telemetry: RealtimeTelemetry;
+  cellSize: number;
+  webgpuAvailable: boolean;
+  vulnerableLabel: string;
+}
+
+export default function TechDrawer({
+  open,
+  onClose,
+  layers,
+  onLayersChange,
+  onRunBenchmark,
+  benchmark,
+  benchmarkRunning,
+  parameters,
+  telemetry,
+  cellSize,
+  webgpuAvailable,
+  vulnerableLabel,
+}: TechDrawerProps) {
+  const cfl = Math.min(0.05, parameters.cflFactor * cellSize / (Math.sqrt(parameters.gravity * telemetry.maxDepth) + telemetry.maxVelocity + 0.001));
+  const maxThroughput = benchmark ? Math.max(benchmark.cpu.throughput, benchmark.gpu?.throughput ?? 0) : 1;
+  const layerOptions = [
+    { key: "waterVelocity" as const, title: "流速矢量", color: "cyan" },
+    { key: "residentField" as const, title: "人群疏散场", color: "green" },
+    { key: "vulnerableField" as const, title: `${vulnerableLabel}避水场`, color: "amber" },
+  ];
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="drawer-backdrop"
+          onClick={(event) => event.target === event.currentTarget && onClose()}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          <motion.aside
+            className="tech-drawer liquid-glass"
+            role="dialog"
+            aria-modal="true"
+            aria-label="算法内核与算力基准"
+            initial={{ x: 36, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 28, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 360, damping: 34 }}
+          >
+            <div className="drawer-heading">
+              <h2><ScanLine size={18} />算法内核</h2>
+              <button type="button" onClick={onClose} aria-label="关闭算法内核"><X size={18} /></button>
+            </div>
+
+            <section className="drawer-section">
+              <div className="drawer-section-title"><Layers3 size={15} />矢量图层</div>
+              <div className="layer-options">
+                {layerOptions.map((option) => (
+                  <label key={option.key} className={layers[option.key] ? "active" : ""}>
+                    <input
+                      type="checkbox"
+                      checked={layers[option.key]}
+                      onChange={() => onLayersChange({ ...layers, [option.key]: !layers[option.key] })}
+                    />
+                    <i className={option.color} />
+                    <span>{option.title}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            <section className="drawer-section">
+              <div className="drawer-section-title"><Activity size={15} />算力基准<span>{benchmark?.cells.toLocaleString() ?? "16,384"} 单元</span></div>
+              <motion.button id="run-benchmark" type="button" className="benchmark-button" onClick={onRunBenchmark} disabled={benchmarkRunning} whileTap={{ scale: 0.985 }}>
+                {benchmarkRunning ? <Loader2 size={15} className="benchmark-spinner" /> : <Play size={15} />}
+                {benchmarkRunning ? "基准运行中…" : "运行 120 步基准"}
+              </motion.button>
+              {benchmark ? (
+                <div className="benchmark-results">
+                  {([
+                    { name: "CPU TypedArray", result: benchmark.cpu, icon: Cpu, className: "cpu-bar" },
+                    { name: "WebGPU WGSL", result: benchmark.gpu, icon: Zap, className: "gpu-bar" },
+                  ] as const).map((item) => (
+                    <div className="benchmark-row" key={item.name}>
+                      <div><span><item.icon size={13} />{item.name}</span><strong>{item.result ? `${item.result.throughput.toFixed(1)} MCells/s` : "不可用"}</strong></div>
+                      <div className="benchmark-track">
+                        <motion.i
+                          className={item.className}
+                          initial={{ width: 0 }}
+                          animate={{ width: item.result ? `${item.result.throughput / maxThroughput * 100}%` : "0%" }}
+                          transition={{ type: "spring", stiffness: 220, damping: 28 }}
+                        />
+                      </div>
+                      {item.result && <small>{item.result.elapsedMs.toFixed(1)} ms · {item.result.substeps} 步</small>}
+                    </div>
+                  ))}
+                  {benchmark.speedup !== null && <div className="speedup-badge">WebGPU 加速 <strong>{benchmark.speedup.toFixed(2)}×</strong></div>}
+                  {benchmark.message && <p className="benchmark-message">{benchmark.message}</p>}
+                </div>
+              ) : (
+                <div className="benchmark-empty">点击运行算力对比{!webgpuAvailable && "（无 WebGPU）"}</div>
+              )}
+            </section>
+
+            <section className="drawer-section math-section">
+              <div className="drawer-section-title"><Sigma size={15} />核心方程</div>
+              <div className="formula-card">
+                <code>F<sub>out</sub> ← max(0, F·d + Δt·g·A·Δh/L)</code>
+                <code>K = min(1, h·A / (Δt·ΣF<sub>out</sub>))</code>
+                <code>hⁿ⁺¹ = hⁿ + Δt/A · (ΣF<sub>in</sub> − ΣF<sub>out</sub>)</code>
+                <code>C = Δx·(1 + 1.8|Δz|) + λ<sub>w</sub>(h)·Δx</code>
+              </div>
+              <div className="math-live-grid">
+                <div><span>CFL 步长</span><strong>{cfl.toFixed(4)} s</strong></div>
+                <div><span>波速</span><strong>{(Math.sqrt(parameters.gravity * telemetry.maxDepth) + telemetry.maxVelocity).toFixed(2)} m/s</strong></div>
+                <div><span>常人水险</span><strong>15·[(h−0.12)/0.25]²</strong></div>
+                <div><span>{vulnerableLabel}水险</span><strong>28·[(h−0.06)/0.15]²</strong></div>
+              </div>
+            </section>
+          </motion.aside>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
