@@ -5,7 +5,7 @@ declare const process: { env: Record<string, string | undefined> };
  *
  * 路由基准：/functions/v1/app
  * - GET  /functions/v1/app/health      -> 服务健康与大模型配置检查
- * - POST /functions/v1/app/ai-briefing -> 接收 128×128 浅水方程、空间病灶与双势场遥测快照，
+ * - POST /functions/v1/app/ai-briefing -> 接收 128×128 虚拟管道法二维浅水模型、空间病灶与双人群代价势场遥测快照，
  *                                         调用通义千问 (qwen-plus) 或 OpenAI 兼容接口生成精准防汛调度令
  *                                         （无密钥时自动启用内置物理感知代理推理兜底，零配置即用）
  */
@@ -69,7 +69,7 @@ function buildPhysicsFallbackBriefing(payload: TelemetryPayload): string {
   return [
     `【洪盾物理感知代理研判｜${scenario}】`,
     `1. 风险定级：当前雨强 ${rain} mm/h（${payload.stormProfile === "chicago-peak" ? "芝加哥设计雨峰" : "稳态降雨"}），全域峰值水深 ${maxDepth.toFixed(2)} m、峰值流速 ${maxVelocity.toFixed(2)} m/s，${focus}平均水深 ${focusDepth.toFixed(2)} m（${focusDepth >= 0.35 ? "橙红警戒" : focusDepth >= 0.15 ? "涉水关注" : "安全可控"}）。`,
-    `2. 空间病灶锁定：${hotspotText}。${trappedElderly > 0 ? `已定位 ${trappedElderly} 名行动不便老人受困，需立即启用无人机照明与近邻担架转运。` : "双势场避水路由运行正常，老人沿 <0.15m 浅水安全走廊撤离。"}`,
+    `2. 空间病灶锁定：${hotspotText}。${trappedElderly > 0 ? `已定位 ${trappedElderly} 名行动不便老人受困，需立即启用无人机照明与近邻担架转运。` : "双人群代价势场（8 邻域 Dijkstra，离散 Eikonal 近似）避水路由运行正常，老人沿 <0.15m 浅水安全走廊撤离。"}`,
     `3. 工程建议：${payload.topStrategyTitle ? `首推「${payload.topStrategyTitle}」（评分 ${Number(payload.topStrategyScore ?? 95).toFixed(1)}），` : ""}优先封堵上游来水咽喉并并联移动强排泵车，随后执行同参数 A/B 复演量化削峰减灾率。`,
   ].join("\n");
 }
@@ -150,7 +150,7 @@ export async function handle(req: FunctionRequest): Promise<{
     if (apiKey) {
       try {
         const systemPrompt =
-          "你是『洪盾 FloodTwin』城市内涝数字孪生系统的首席防汛应急指挥AI。请结合二维浅水方程(2D SWE)实时水深流速遥测、空间病灶坐标(hotspots)与帕累托寻优方案，在180字以内用严谨的防汛调度口吻给出研判：1) 致灾水动力学机理与险情定级；2) 工程阻断/强排点位逻辑；3) 弱势老人救援优先级与可量化目标。不要编造未提供的数字。";
+          "你是『洪盾 FloodTwin』城市内涝数字孪生系统的首席防汛应急指挥AI。请结合虚拟管道法二维浅水模型（含 Manning 摩阻）实时水深流速遥测、空间病灶坐标(hotspots)与帕累托寻优方案，在180字以内用严谨的防汛调度口吻给出研判：1) 致灾水动力学机理与险情定级；2) 工程阻断/强排点位逻辑；3) 弱势老人救援优先级与可量化目标。不要编造未提供的数字。";
         const safeTelemetry = {
           scenarioName: payload.scenarioName,
           focusName: payload.focusName,

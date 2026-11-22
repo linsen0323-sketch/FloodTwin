@@ -28,7 +28,7 @@ export default function ComparisonCard({ comparison, baseline, current, running,
     { label: "峰值受困", before: `${baseline.peakTrapped} 人`, after: `${intervention.peakTrapped} 人`, change: improvement(baseline.peakTrapped, intervention.peakTrapped) },
     { label: `受困${vulnerableLabel}`, before: `${baseline.peakTrappedElderly} 人`, after: `${intervention.peakTrappedElderly} 人`, change: improvement(baseline.peakTrappedElderly, intervention.peakTrappedElderly) },
     { label: "重点水深", before: `${baseline.focusPeakDepth.toFixed(2)} m`, after: `${intervention.focusPeakDepth.toFixed(2)} m`, change: improvement(baseline.focusPeakDepth, intervention.focusPeakDepth) },
-    { label: "危险占比", before: `${baseline.maxDangerCoverage.toFixed(1)}%`, after: `${intervention.maxDangerCoverage.toFixed(1)}%`, change: improvement(baseline.maxDangerCoverage, intervention.maxDangerCoverage) },
+    { label: "危险区(HR>1.25)", before: `${baseline.maxDangerCoverage.toFixed(1)}%`, after: `${intervention.maxDangerCoverage.toFixed(1)}%`, change: improvement(baseline.maxDangerCoverage, intervention.maxDangerCoverage) },
   ];
   const completionGain = intervention.evacuationCompletion - baseline.evacuationCompletion;
   const completionChange = `${completionGain >= 0 ? "+" : ""}${completionGain.toFixed(1)} pp`;

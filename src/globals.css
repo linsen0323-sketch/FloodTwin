@@ -3249,7 +3249,7 @@ input[type="range"] {
   font-weight: 500;
 }
 
-/* AI 指挥官全息预演透视态 + 帕累托图 + ReAct 工具链 */
+/* AI 指挥官全息预演透视态 + 帕累托图 + 意图路由与工具调用链 */
 .ai-commander-card.is-previewing {
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(244, 249, 255, 0.06) 100%);
   backdrop-filter: blur(4px) saturate(135%);
@@ -3568,6 +3568,82 @@ input[type="range"] {
 .app-shell[data-visual-style="hydro-heatmap"] .engine-status-pill,
 .app-shell[data-visual-style="hydro-heatmap"] .dock-overlays button {
   background: rgba(255, 255, 255, 0.34);
+}
+
+.ai-optimizer-progress {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid rgba(10, 102, 230, 0.22);
+  border-radius: 12px;
+  background: rgba(10, 102, 230, 0.08);
+  color: var(--cobalt-dark);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ai-optimizer-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 13px;
+  border: 1px dashed rgba(10, 102, 230, 0.28);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.ai-optimizer-empty p {
+  margin: 0;
+}
+
+.validation-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.validation-row {
+  padding: 8px 10px;
+  border: 1px solid rgba(15, 30, 52, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.validation-row > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.validation-row.passed > div strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--green);
+}
+
+.validation-row.failed > div strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--red);
+}
+
+.validation-row small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-family: "SF Mono", ui-monospace, Consolas, monospace;
 }
 
 @media (max-width: 900px) {

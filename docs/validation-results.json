@@ -1,0 +1,583 @@
+{
+  "generatedAt": "2026-11-22T08:42:42.763Z",
+  "parameters": {
+    "rainIntensityMmH": 120,
+    "runoffMultiplier": 5.5,
+    "drainageEfficiency": 0.45,
+    "evaporationMmH": 0.35,
+    "infiltrationMmH": 2.4,
+    "gravity": 9.81,
+    "fluxDamping": 1,
+    "manningN": 0.025,
+    "cflFactor": 0.32
+  },
+  "horizonSec": 120,
+  "validations": [
+    {
+      "id": "lake-at-rest",
+      "title": "静水守恒（变地形 C-property）",
+      "metricLabel": "max|η−1|",
+      "value": 5.066394805908203e-7,
+      "threshold": 0.0001,
+      "passed": true,
+      "detail": "60 s 后 max|η−1|=5.07e-7 m，max|v|=1.77e-6 m/s",
+      "elapsedMs": 174.39210000000003
+    },
+    {
+      "id": "mass-conservation",
+      "title": "质量守恒（斜坡封闭域）",
+      "metricLabel": "|V−V₀|/V₀",
+      "value": 4.772531083160526e-8,
+      "threshold": 0.0001,
+      "passed": true,
+      "detail": "V₀=317.8973 m³ → V₆₀=317.8973 m³，相对误差 4.77e-8",
+      "elapsedMs": 172.2573
+    },
+    {
+      "id": "dam-break-stoker",
+      "title": "1D 湿床溃坝（Stoker 解析解）",
+      "metricLabel": "L1 相对误差",
+      "value": 0.13532777588595155,
+      "threshold": 0.15,
+      "passed": true,
+      "detail": "t=4 s 第 1 行 L1 相对误差 13.53%（hL=1.0m, hR=0.1m）",
+      "elapsedMs": 14.346499999999992
+    }
+  ],
+  "scenarios": [
+    {
+      "scenarioId": "old-town-care-home",
+      "scenarioName": "场景 01 · 老旧低洼社区与养老院",
+      "baseline": {
+        "horizonSec": 120,
+        "peakTrapped": 58,
+        "peakTrappedVulnerable": 58,
+        "lifeRisk": 116,
+        "focusPeakDepth": 0.3356786656485106,
+        "focusVolumeIntegral": 13426.488113275693,
+        "maxDangerCoverage": 0.39025058195262224,
+        "finalCompletion": 76.38888888888889,
+        "deployMinutes": 0,
+        "wallLength": 0,
+        "pumps": 0,
+        "shelters": 0,
+        "computeMs": 2361.1347,
+        "probe": {
+          "focusPeak": {
+            "x": 0,
+            "z": -11
+          },
+          "basinPeak": {
+            "x": 0,
+            "z": -11
+          },
+          "breach": {
+            "x": 0,
+            "z": -3
+          },
+          "breachFlow": {
+            "x": -0.013426133431494236,
+            "z": -0.03176683560013771
+          }
+        }
+      },
+      "candidates": [
+        {
+          "id": "agile-rapid-shield",
+          "title": "方案 C｜北口快封 + 单泵应急",
+          "paretoRank": 0,
+          "paretoScore": 79.9,
+          "lifeRisk": 102,
+          "peakTrapped": 51,
+          "peakTrappedVulnerable": 51,
+          "focusPeakDepth": 0.28545796650152117,
+          "focusVolumeCutPct": 17,
+          "maxDangerCoverage": 0.3911879761169446,
+          "deployMinutes": 10.4,
+          "computeMs": 2000.4123
+        },
+        {
+          "id": "recommended-defense",
+          "title": "专家推荐防线",
+          "paretoRank": 0,
+          "paretoScore": 58.6,
+          "lifeRisk": 110,
+          "peakTrapped": 55,
+          "peakTrappedVulnerable": 55,
+          "focusPeakDepth": 0.26724700996989914,
+          "focusVolumeCutPct": 21,
+          "maxDangerCoverage": 0.3926431080801819,
+          "deployMinutes": 18.3,
+          "computeMs": 2018.0448000000015
+        },
+        {
+          "id": "pareto-zero-casualty",
+          "title": "方案 A｜U 型截流 + 三泵联排",
+          "paretoRank": 0,
+          "paretoScore": 49.4,
+          "lifeRisk": 112,
+          "peakTrapped": 56,
+          "peakTrappedVulnerable": 56,
+          "focusPeakDepth": 0.2658814269311356,
+          "focusVolumeCutPct": 21,
+          "maxDangerCoverage": 0.3926972097829831,
+          "deployMinutes": 21,
+          "computeMs": 1998.8051
+        },
+        {
+          "id": "gen-throat-intercept",
+          "title": "咽喉截流（自动生成）",
+          "paretoRank": 0,
+          "paretoScore": 26.8,
+          "lifeRisk": 116,
+          "peakTrapped": 58,
+          "peakTrappedVulnerable": 58,
+          "focusPeakDepth": 0.3342598774390339,
+          "focusVolumeCutPct": 9,
+          "maxDangerCoverage": 0.39081247857387724,
+          "deployMinutes": 7.1,
+          "computeMs": 2247.9055000000008
+        },
+        {
+          "id": "gen-shelter-only",
+          "title": "仅避难疏导（自动生成）",
+          "paretoRank": 0,
+          "paretoScore": 10.6,
+          "lifeRisk": 122,
+          "peakTrapped": 61,
+          "peakTrappedVulnerable": 61,
+          "focusPeakDepth": 0.3356786656485106,
+          "focusVolumeCutPct": 0,
+          "maxDangerCoverage": 0.39025058195262224,
+          "deployMinutes": 4.5,
+          "computeMs": 2184.4692000000014
+        },
+        {
+          "id": "gen-hotspot-pumps",
+          "title": "病灶强排（自动生成）",
+          "paretoRank": 1,
+          "paretoScore": 33,
+          "lifeRisk": 116,
+          "peakTrapped": 58,
+          "peakTrappedVulnerable": 58,
+          "focusPeakDepth": 0.31948201250378205,
+          "focusVolumeCutPct": 4,
+          "maxDangerCoverage": 0.39025058195262224,
+          "deployMinutes": 12,
+          "computeMs": 2252.892099999999
+        },
+        {
+          "id": "max-drainage-surge",
+          "title": "方案 B｜主沟导流 + 四泵强排",
+          "paretoRank": 1,
+          "paretoScore": 27.8,
+          "lifeRisk": 118,
+          "peakTrapped": 59,
+          "peakTrappedVulnerable": 59,
+          "focusPeakDepth": 0.2705679716016014,
+          "focusVolumeCutPct": 19,
+          "maxDangerCoverage": 0.393103448275862,
+          "deployMinutes": 24.9,
+          "computeMs": 2031.3591999999999
+        }
+      ],
+      "top3": [
+        {
+          "id": "agile-rapid-shield",
+          "badge": "帕累托最优",
+          "title": "方案 C｜北口快封 + 单泵应急",
+          "paretoScore": 79.9,
+          "paretoRank": 0,
+          "lifeRisk": 102,
+          "focusPeakDepth": 0.28545796650152117,
+          "deployMinutes": 10.4,
+          "focusVolumeCutPct": 17,
+          "expectedTrappedDrop": "↓ 12%",
+          "expectedDepthDrop": "↓ 0.05 m"
+        },
+        {
+          "id": "pareto-zero-casualty",
+          "badge": "极限压峰",
+          "title": "方案 A｜U 型截流 + 三泵联排",
+          "paretoScore": 49.4,
+          "paretoRank": 0,
+          "lifeRisk": 112,
+          "focusPeakDepth": 0.2658814269311356,
+          "deployMinutes": 21,
+          "focusVolumeCutPct": 21,
+          "expectedTrappedDrop": "↓ 3%",
+          "expectedDepthDrop": "↓ 0.07 m"
+        },
+        {
+          "id": "gen-shelter-only",
+          "badge": "最快部署",
+          "title": "仅避难疏导（自动生成）",
+          "paretoScore": 10.6,
+          "paretoRank": 0,
+          "lifeRisk": 122,
+          "focusPeakDepth": 0.3356786656485106,
+          "deployMinutes": 4.5,
+          "focusVolumeCutPct": 0,
+          "expectedTrappedDrop": "↑ 5%",
+          "expectedDepthDrop": "↓ 0.00 m"
+        }
+      ]
+    },
+    {
+      "scenarioId": "underpass-metro",
+      "scenarioName": "场景 02 · 城市下穿立交与地铁口",
+      "baseline": {
+        "horizonSec": 120,
+        "peakTrapped": 43,
+        "peakTrappedVulnerable": 38,
+        "lifeRisk": 81,
+        "focusPeakDepth": 0.21404405966428433,
+        "focusVolumeIntegral": 30000.337496354845,
+        "maxDangerCoverage": 3.340402969247084,
+        "finalCompletion": 77.5,
+        "deployMinutes": 0,
+        "wallLength": 0,
+        "pumps": 0,
+        "shelters": 0,
+        "computeMs": 2169.2906000000003,
+        "probe": {
+          "focusPeak": {
+            "x": -10,
+            "z": 8
+          },
+          "basinPeak": {
+            "x": -10,
+            "z": 8
+          },
+          "breach": {
+            "x": 31,
+            "z": 8
+          },
+          "breachFlow": {
+            "x": -0.31122177839279175,
+            "z": -0.0038830831181257963
+          }
+        }
+      },
+      "candidates": [
+        {
+          "id": "pareto-metro-guard",
+          "title": "方案 A｜双坡道截水 + 地铁强排",
+          "paretoRank": 0,
+          "paretoScore": 58.5,
+          "lifeRisk": 70,
+          "peakTrapped": 43,
+          "peakTrappedVulnerable": 27,
+          "focusPeakDepth": 0.12975342018361052,
+          "focusVolumeCutPct": 38,
+          "maxDangerCoverage": 3.290129611166501,
+          "deployMinutes": 16,
+          "computeMs": 2066.7674000000006
+        },
+        {
+          "id": "gen-throat-intercept",
+          "title": "咽喉截流（自动生成）",
+          "paretoRank": 0,
+          "paretoScore": 54.7,
+          "lifeRisk": 81,
+          "peakTrapped": 46,
+          "peakTrappedVulnerable": 35,
+          "focusPeakDepth": 0.16800712439734922,
+          "focusVolumeCutPct": 20,
+          "maxDangerCoverage": 3.3178500331785004,
+          "deployMinutes": 7.1,
+          "computeMs": 2054.3018999999986
+        },
+        {
+          "id": "recommended-defense",
+          "title": "专家推荐防线",
+          "paretoRank": 0,
+          "paretoScore": 34.9,
+          "lifeRisk": 87,
+          "peakTrapped": 54,
+          "peakTrappedVulnerable": 33,
+          "focusPeakDepth": 0.13993735850165132,
+          "focusVolumeCutPct": 33,
+          "maxDangerCoverage": 3.2954620955418243,
+          "deployMinutes": 12.9,
+          "computeMs": 1989.1669000000002
+        },
+        {
+          "id": "gen-shelter-only",
+          "title": "仅避难疏导（自动生成）",
+          "paretoRank": 0,
+          "paretoScore": 16.6,
+          "lifeRisk": 89,
+          "peakTrapped": 51,
+          "peakTrappedVulnerable": 38,
+          "focusPeakDepth": 0.21404405966428433,
+          "focusVolumeCutPct": 0,
+          "maxDangerCoverage": 3.340402969247084,
+          "deployMinutes": 4.5,
+          "computeMs": 2138.541100000002
+        },
+        {
+          "id": "surge-trench-pump",
+          "title": "方案 B｜四联泵阵 + 双口围堰",
+          "paretoRank": 1,
+          "paretoScore": 21.7,
+          "lifeRisk": 82,
+          "peakTrapped": 44,
+          "peakTrappedVulnerable": 38,
+          "focusPeakDepth": 0.2083977231148735,
+          "focusVolumeCutPct": 3,
+          "maxDangerCoverage": 3.3395299429026695,
+          "deployMinutes": 16.9,
+          "computeMs": 1987.2985999999983
+        },
+        {
+          "id": "gen-hotspot-pumps",
+          "title": "病灶强排（自动生成）",
+          "paretoRank": 1,
+          "paretoScore": 11.7,
+          "lifeRisk": 90,
+          "peakTrapped": 52,
+          "peakTrappedVulnerable": 38,
+          "focusPeakDepth": 0.20908077922790408,
+          "focusVolumeCutPct": 1,
+          "maxDangerCoverage": 3.340402969247084,
+          "deployMinutes": 12,
+          "computeMs": 2118.650099999999
+        },
+        {
+          "id": "agile-metro-gate",
+          "title": "方案 C｜地铁口防淹 + 北坡避难",
+          "paretoRank": 1,
+          "paretoScore": 9.6,
+          "lifeRisk": 91,
+          "peakTrapped": 51,
+          "peakTrappedVulnerable": 40,
+          "focusPeakDepth": 0.2160137287591203,
+          "focusVolumeCutPct": 0,
+          "maxDangerCoverage": 3.33665008291874,
+          "deployMinutes": 8.2,
+          "computeMs": 2051.0649999999987
+        }
+      ],
+      "top3": [
+        {
+          "id": "pareto-metro-guard",
+          "badge": "帕累托最优",
+          "title": "方案 A｜双坡道截水 + 地铁强排",
+          "paretoScore": 58.5,
+          "paretoRank": 0,
+          "lifeRisk": 70,
+          "focusPeakDepth": 0.12975342018361052,
+          "deployMinutes": 16,
+          "focusVolumeCutPct": 38,
+          "expectedTrappedDrop": "↓ 14%",
+          "expectedDepthDrop": "↓ 0.08 m"
+        },
+        {
+          "id": "recommended-defense",
+          "badge": "极限压峰",
+          "title": "专家推荐防线",
+          "paretoScore": 34.9,
+          "paretoRank": 0,
+          "lifeRisk": 87,
+          "focusPeakDepth": 0.13993735850165132,
+          "deployMinutes": 12.9,
+          "focusVolumeCutPct": 33,
+          "expectedTrappedDrop": "↑ 7%",
+          "expectedDepthDrop": "↓ 0.07 m"
+        },
+        {
+          "id": "gen-shelter-only",
+          "badge": "最快部署",
+          "title": "仅避难疏导（自动生成）",
+          "paretoScore": 16.6,
+          "paretoRank": 0,
+          "lifeRisk": 89,
+          "focusPeakDepth": 0.21404405966428433,
+          "deployMinutes": 4.5,
+          "focusVolumeCutPct": 0,
+          "expectedTrappedDrop": "↑ 10%",
+          "expectedDepthDrop": "↓ 0.00 m"
+        }
+      ]
+    },
+    {
+      "scenarioId": "mountain-campus",
+      "scenarioName": "场景 03 · 山谷高校校区与教学楼",
+      "baseline": {
+        "horizonSec": 120,
+        "peakTrapped": 23,
+        "peakTrappedVulnerable": 5,
+        "lifeRisk": 28,
+        "focusPeakDepth": 0.07665652116697201,
+        "focusVolumeIntegral": 10925.631558421082,
+        "maxDangerCoverage": 5.530632741881487,
+        "finalCompletion": 78.61111111111111,
+        "deployMinutes": 0,
+        "wallLength": 0,
+        "pumps": 0,
+        "shelters": 0,
+        "computeMs": 2571.818500000001,
+        "probe": {
+          "focusPeak": {
+            "x": -2,
+            "z": -5
+          },
+          "basinPeak": {
+            "x": 5,
+            "z": 56
+          },
+          "breach": {
+            "x": -7,
+            "z": -25
+          },
+          "breachFlow": {
+            "x": 0.42126432061195374,
+            "z": 4.087147235870361
+          }
+        }
+      },
+      "candidates": [
+        {
+          "id": "gen-shelter-only",
+          "title": "仅避难疏导（自动生成）",
+          "paretoRank": 0,
+          "paretoScore": 92.4,
+          "lifeRisk": 15,
+          "peakTrapped": 10,
+          "peakTrappedVulnerable": 5,
+          "focusPeakDepth": 0.07665652116697201,
+          "focusVolumeCutPct": 0,
+          "maxDangerCoverage": 5.530632741881487,
+          "deployMinutes": 6,
+          "computeMs": 2582.8561000000045
+        },
+        {
+          "id": "gen-throat-intercept",
+          "title": "咽喉截流（自动生成）",
+          "paretoRank": 0,
+          "paretoScore": 82.9,
+          "lifeRisk": 19,
+          "peakTrapped": 13,
+          "peakTrappedVulnerable": 6,
+          "focusPeakDepth": 0.06483611624097907,
+          "focusVolumeCutPct": 49,
+          "maxDangerCoverage": 5.483676342428103,
+          "deployMinutes": 7.1,
+          "computeMs": 2495.5458999999973
+        },
+        {
+          "id": "agile-campus-refuge",
+          "title": "方案 C｜双翼避难 + 咽喉截流",
+          "paretoRank": 0,
+          "paretoScore": 79.9,
+          "lifeRisk": 18,
+          "peakTrapped": 13,
+          "peakTrappedVulnerable": 5,
+          "focusPeakDepth": 0.06631990189385303,
+          "focusVolumeCutPct": -4,
+          "maxDangerCoverage": 5.491484511197533,
+          "deployMinutes": 10.5,
+          "computeMs": 3398.077799999999
+        },
+        {
+          "id": "gen-hotspot-pumps",
+          "title": "病灶强排（自动生成）",
+          "paretoRank": 0,
+          "paretoScore": 72.8,
+          "lifeRisk": 15,
+          "peakTrapped": 10,
+          "peakTrappedVulnerable": 5,
+          "focusPeakDepth": 0.07593932910150508,
+          "focusVolumeCutPct": 4,
+          "maxDangerCoverage": 5.537328423167057,
+          "deployMinutes": 13.5,
+          "computeMs": 2478.4126000000033
+        },
+        {
+          "id": "surge-creek-channel",
+          "title": "方案 B｜沿溪导洪堤 + 南口强排",
+          "paretoRank": 1,
+          "paretoScore": 41.1,
+          "lifeRisk": 24,
+          "peakTrapped": 18,
+          "peakTrappedVulnerable": 6,
+          "focusPeakDepth": 0.07804794844722412,
+          "focusVolumeCutPct": 2,
+          "maxDangerCoverage": 5.428859737638748,
+          "deployMinutes": 18.8,
+          "computeMs": 2505.5843999999997
+        },
+        {
+          "id": "pareto-valley-divert",
+          "title": "方案 A｜梯级消能坝 + 护岸泵阵",
+          "paretoRank": 1,
+          "paretoScore": 25.9,
+          "lifeRisk": 22,
+          "peakTrapped": 14,
+          "peakTrappedVulnerable": 8,
+          "focusPeakDepth": 0.15041681010272284,
+          "focusVolumeCutPct": -158,
+          "maxDangerCoverage": 5.459307010475423,
+          "deployMinutes": 17.6,
+          "computeMs": 2924.666400000002
+        },
+        {
+          "id": "recommended-defense",
+          "title": "专家推荐防线",
+          "paretoRank": 1,
+          "paretoScore": 17.5,
+          "lifeRisk": 32,
+          "peakTrapped": 23,
+          "peakTrappedVulnerable": 9,
+          "focusPeakDepth": 0.11829731526577082,
+          "focusVolumeCutPct": -137,
+          "maxDangerCoverage": 5.464554242749731,
+          "deployMinutes": 13.2,
+          "computeMs": 3833.390400000004
+        }
+      ],
+      "top3": [
+        {
+          "id": "gen-shelter-only",
+          "badge": "帕累托最优",
+          "title": "仅避难疏导（自动生成）",
+          "paretoScore": 92.4,
+          "paretoRank": 0,
+          "lifeRisk": 15,
+          "focusPeakDepth": 0.07665652116697201,
+          "deployMinutes": 6,
+          "focusVolumeCutPct": 0,
+          "expectedTrappedDrop": "↓ 46%",
+          "expectedDepthDrop": "↓ 0.00 m"
+        },
+        {
+          "id": "gen-throat-intercept",
+          "badge": "极限压峰",
+          "title": "咽喉截流（自动生成）",
+          "paretoScore": 82.9,
+          "paretoRank": 0,
+          "lifeRisk": 19,
+          "focusPeakDepth": 0.06483611624097907,
+          "deployMinutes": 7.1,
+          "focusVolumeCutPct": 49,
+          "expectedTrappedDrop": "↓ 32%",
+          "expectedDepthDrop": "↓ 0.01 m"
+        },
+        {
+          "id": "agile-campus-refuge",
+          "badge": "最快部署",
+          "title": "方案 C｜双翼避难 + 咽喉截流",
+          "paretoScore": 79.9,
+          "paretoRank": 0,
+          "lifeRisk": 18,
+          "focusPeakDepth": 0.06631990189385303,
+          "deployMinutes": 10.5,
+          "focusVolumeCutPct": -4,
+          "expectedTrappedDrop": "↓ 36%",
+          "expectedDepthDrop": "↓ 0.01 m"
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, Cpu, Layers3, Loader2, Play, ScanLine, Sigma, X, Zap } from "lucide-react";
+import { Activity, Check, Cpu, Layers3, Loader2, Play, ScanLine, ShieldCheck, Sigma, X, Zap } from "lucide-react";
+import { runAllValidations, runGpuConsistency, type ValidationCase } from "../engine/validation";
 import type { BenchmarkResult, LayerVisibility, RealtimeTelemetry, SimulationParameters } from "../engine/types";
 
 interface TechDrawerProps {
@@ -31,6 +33,21 @@ export default function TechDrawer({
   webgpuAvailable,
   vulnerableLabel,
 }: TechDrawerProps) {
+  const [validations, setValidations] = useState<ValidationCase[] | null>(null);
+  const [validationRunning, setValidationRunning] = useState(false);
+
+  const handleRunValidations = async () => {
+    if (validationRunning) return;
+    setValidationRunning(true);
+    try {
+      const cpuCases = await runAllValidations();
+      const gpuCase = webgpuAvailable ? await runGpuConsistency() : null;
+      setValidations(gpuCase ? [...cpuCases, gpuCase] : cpuCases);
+    } finally {
+      setValidationRunning(false);
+    }
+  };
+
   const cfl = Math.min(0.05, parameters.cflFactor * cellSize / (Math.sqrt(parameters.gravity * telemetry.maxDepth) + telemetry.maxVelocity + 0.001));
   const maxThroughput = benchmark ? Math.max(benchmark.cpu.throughput, benchmark.gpu?.throughput ?? 0) : 1;
   const layerOptions = [
@@ -115,17 +132,53 @@ export default function TechDrawer({
               )}
             </section>
 
+            <section className="drawer-section">
+              <div className="drawer-section-title"><ShieldCheck size={15} />数值验证<span>理论基准</span></div>
+              <motion.button
+                id="run-validation"
+                type="button"
+                className="benchmark-button"
+                onClick={() => void handleRunValidations()}
+                disabled={validationRunning}
+                whileTap={{ scale: 0.985 }}
+              >
+                {validationRunning ? <Loader2 size={15} className="benchmark-spinner" /> : <Play size={15} />}
+                {validationRunning ? "数值验证中…" : "运行数值验证"}
+              </motion.button>
+              {validations ? (
+                <div className="validation-results">
+                  {validations.map((item) => (
+                    <div key={item.id} className={`validation-row ${item.passed ? "passed" : "failed"}`}>
+                      <div>
+                        <span>{item.title}</span>
+                        <strong>
+                          {item.passed ? <Check size={13} /> : <X size={13} />}
+                          {item.passed ? " ✓" : " ✗"}
+                        </strong>
+                      </div>
+                      <small>
+                        {item.metricLabel}: {Number.isFinite(item.value) ? item.value.toExponential(2) : "NaN"} (阈值 ≤ {item.threshold})
+                      </small>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="benchmark-empty">静水守恒 · 质量守恒 · Stoker 溃坝解析解{webgpuAvailable ? " · GPU 一致性" : ""}</div>
+              )}
+            </section>
+
             <section className="drawer-section math-section">
               <div className="drawer-section-title"><Sigma size={15} />核心方程</div>
               <div className="formula-card">
-                <code>F<sub>out</sub> ← max(0, F·d + Δt·g·A·Δh/L)</code>
+                <code>F ← max(0, F·d + Δt·g·A·Δh/L) / (1 + Δt·g·n²|u|/h<sup>4/3</sup>)</code>
                 <code>K = min(1, h·A / (Δt·ΣF<sub>out</sub>))</code>
                 <code>hⁿ⁺¹ = hⁿ + Δt/A · (ΣF<sub>in</sub> − ΣF<sub>out</sub>)</code>
                 <code>C = Δx·(1 + 1.8|Δz|) + λ<sub>w</sub>(h)·Δx</code>
+                <code>HR = h(v + 0.5) + DF</code>
               </div>
               <div className="math-live-grid">
                 <div><span>CFL 步长</span><strong>{cfl.toFixed(4)} s</strong></div>
-                <div><span>波速</span><strong>{(Math.sqrt(parameters.gravity * telemetry.maxDepth) + telemetry.maxVelocity).toFixed(2)} m/s</strong></div>
+                <div><span>波速 / 糙率</span><strong>{(Math.sqrt(parameters.gravity * telemetry.maxDepth) + telemetry.maxVelocity).toFixed(2)} m/s · n={parameters.manningN.toFixed(3)}</strong></div>
                 <div><span>常人水险</span><strong>15·[(h−0.12)/0.25]²</strong></div>
                 <div><span>{vulnerableLabel}水险</span><strong>28·[(h−0.06)/0.15]²</strong></div>
               </div>

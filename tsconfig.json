@@ -27,9 +27,7 @@
   },
   "include": [
     "src",
-    "components",
-    "hooks",
-    "lib",
+    "scripts",
     "vite.config.ts"
   ],
   "exclude": [

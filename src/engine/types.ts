@@ -39,6 +39,7 @@ export interface SimulationParameters {
   infiltrationMmH: number;
   gravity: number;
   fluxDamping: number;
+  manningN: number;
   cflFactor: number;
 }
 
@@ -202,6 +203,30 @@ export interface EngineeringPlanBlueprint {
   shelters: Point2[];
 }
 
+export interface PlanProbe {
+  focusPeak: Point2;
+  basinPeak: Point2;
+  breach: Point2;
+  breachFlow: Point2;
+}
+
+export interface PlanEvaluation {
+  horizonSec: number;
+  peakTrapped: number;
+  peakTrappedVulnerable: number;
+  lifeRisk: number;
+  focusPeakDepth: number;
+  focusVolumeIntegral: number;
+  maxDangerCoverage: number;
+  finalCompletion: number;
+  deployMinutes: number;
+  wallLength: number;
+  pumps: number;
+  shelters: number;
+  computeMs: number;
+  probe?: PlanProbe;
+}
+
 export interface EngineeringState {
   walls: SandbagWall[];
   pumps: MobilePump[];
@@ -251,6 +276,7 @@ export interface RealtimeTelemetry {
   nursingHomeDepth: number;
   dangerCoverage: number;
   warningCoverage: number;
+  maxHazardRating: number;
   totalVolume: number;
   averageDepth: number;
   maxVelocity: number;
@@ -278,22 +304,25 @@ export interface AiStrategyOption {
   title: string;
   subtitle: string;
   paretoScore: number;
+  paretoRank: number;
   safetyScore: number;
   depthControlScore: number;
   agilityScore: number;
   deployMinutes: number;
-  interceptedFluxPct: number;
+  focusVolumeCutPct: number;
   expectedTrappedDrop: string;
   expectedDepthDrop: string;
   resourceSummary: string;
   rationale: string;
   plan: EngineeringPlanBlueprint;
+  evaluation: PlanEvaluation;
+  baseline: PlanEvaluation;
 }
 
 export interface AiToolStep {
   tool: string;
   detail: string;
-  durationMs: number;
+  durationMs?: number;
   status?: "running" | "done";
 }
 
@@ -335,6 +364,7 @@ export const DEFAULT_SIMULATION_PARAMETERS: SimulationParameters = {
   evaporationMmH: 0.35,
   infiltrationMmH: 2.4,
   gravity: 9.81,
-  fluxDamping: 0.995,
+  fluxDamping: 1.0,
+  manningN: 0.025,
   cflFactor: 0.32,
 };

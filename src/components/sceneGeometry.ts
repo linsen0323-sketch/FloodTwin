@@ -1261,7 +1261,7 @@ export function createArchitecturalPlinth(scene: SceneDefinition): {
   trimStrip.position.y = baseBottom + 0.02;
   group.add(trimStrip);
 
-  const southPlateTex = createRulerPlateTexture("-64.0m WEST", "FLOODTWIN · 2D SWE HYDRODYNAMIC SANDBOX (Δx = 1.0m)", "+64.0m EAST");
+  const southPlateTex = createRulerPlateTexture("-64.0m WEST", "FLOODTWIN · VIRTUAL-PIPE SWE SANDBOX (Δx = 1.0m)", "+64.0m EAST");
   const eastPlateTex = createRulerPlateTexture("+64.0m SOUTH", "DATUM ±0.00m · DUAL-FIELD EVACUATION · N ▲", "-64.0m NORTH");
   const southPlate = new THREE.Mesh(
     new THREE.PlaneGeometry(worldSize + 2, 1.02),

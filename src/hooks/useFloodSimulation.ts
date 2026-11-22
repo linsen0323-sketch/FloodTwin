@@ -10,6 +10,7 @@ import {
 } from "../engine/engineeringTools";
 import { EvacuationSolver } from "../engine/evacuationSolver";
 import { createScenario } from "../engine/scenarios";
+import { computeChicagoRainMmH } from "../engine/storm";
 import { calculateTelemetry, CpuSweSolver, WebGpuSweSolver } from "../engine/sweSolver";
 import {
   DEFAULT_SIMULATION_PARAMETERS,
@@ -31,19 +32,6 @@ import {
 } from "../engine/types";
 
 const HISTORY_LIMIT = 80;
-
-function computeChicagoRainMmH(simTime: number): number {
-  // 芝加哥设计暴雨过程：240s 周期，峰现系数 r=0.38（91.2s 达 148 mm/h 暴雨主峰）
-  const duration = 240;
-  const r = 0.38;
-  const peakTime = duration * r;
-  const t = simTime % duration;
-  const raw =
-    t <= peakTime
-      ? Math.pow(1 - (peakTime - t) / peakTime, 1.45)
-      : Math.pow(Math.max(0, 1 - (t - peakTime) / (duration - peakTime)), 1.75);
-  return Math.round(28 + raw * 120);
-}
 
 function createSample(water: RealtimeTelemetry, evacuation: EvacuationTelemetry): TelemetrySample {
   return {

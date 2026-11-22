@@ -28,13 +28,15 @@ import HydraulicProfileBar from "./components/HydraulicProfileBar";
 import Scene3D, { type CameraPresetId, type TerrainProbe } from "./components/Scene3D";
 import TechDrawer from "./components/TechDrawer";
 import TelemetryHUD from "./components/TelemetryHUD";
-import { computeParetoStrategies, detectSpatialRiskHotspots } from "./engine/aiCommander";
+import { detectSpatialRiskHotspots } from "./engine/aiCommander";
 import { runSolverBenchmark } from "./engine/benchmark";
+import { RECOMMENDED_PLANS } from "./engine/engineeringTools";
 import { downloadFloodReport } from "./engine/report";
 import { getVulnerableLabel, SCENARIO_PRESETS } from "./engine/scenarios";
 import { soundscape } from "./engine/soundscape";
 import type {
   AiRiskHotspot,
+  AiStrategyOption,
   BenchmarkResult,
   EngineeringPlanBlueprint,
   EngineeringTool,
@@ -43,6 +45,7 @@ import type {
   VisualStyleMode,
 } from "./engine/types";
 import { useFloodSimulation } from "./hooks/useFloodSimulation";
+import { usePlanOptimizer } from "./hooks/usePlanOptimizer";
 
 function formatSimulationTime(seconds: number): string {
   const total = Math.floor(seconds);
@@ -79,7 +82,7 @@ const SHOWCASE_META: Record<Exclude<ShowcasePhase, "idle">, { step: number; badg
     step: 1,
     badge: "ACT 01 / 05 · 极端灾害注入",
     title: "135 mm/h 暴雨突袭低洼院落",
-    subtitle: "2D SWE 实时演进，无人机升空侦测险情",
+    subtitle: "虚拟管道浅水模型实时演进，无人机升空侦测险情",
   },
   act2_cutaway: {
     step: 2,
@@ -91,7 +94,7 @@ const SHOWCASE_META: Record<Exclude<ShowcasePhase, "idle">, { step: number; badg
     step: 3,
     badge: "ACT 03 / 05 · AI 寻优布防",
     title: "AI 自动构筑 U 型防线与强排泵阵",
-    subtitle: "双势场重路由引导老人避水撤离",
+    subtitle: "双人群代价势场重路由引导老人避水撤离",
   },
   act4_replaying: {
     step: 4,
@@ -111,6 +114,11 @@ const springPill = { type: "spring", stiffness: 460, damping: 35 } as const;
 
 export default function App() {
   const simulation = useFloodSimulation();
+  const optimizer = usePlanOptimizer(
+    simulation.scenarioId,
+    simulation.parameters,
+    simulation.stormProfile,
+  );
   const [layers, setLayers] = useState<LayerVisibility>({ waterVelocity: true, residentField: false, vulnerableField: false });
   const [visualStyle, setVisualStyle] = useState<VisualStyleMode>("maquette");
   const [activeTool, setActiveTool] = useState<EngineeringTool>("orbit");
@@ -125,13 +133,23 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideCompleted, setGuideCompleted] = useState<Record<string, boolean>>({});
   const [showcasePhase, setShowcasePhase] = useState<ShowcasePhase>("idle");
+  const [showcaseNote, setShowcaseNote] = useState<string | null>(null);
   const [previewPlan, setPreviewPlan] = useState<EngineeringPlanBlueprint | null>(null);
   const [showHotspots, setShowHotspots] = useState(false);
   const [showCrossSection, setShowCrossSection] = useState(false);
   const [crossSectionZ, setCrossSectionZ] = useState<number>(simulation.scene.nursingHome.z);
   const [focusTarget, setFocusTarget] = useState<{ x: number; z: number; seq: number } | null>(null);
   const showcaseTimersRef = useRef<number[]>([]);
+  const showcaseTokenRef = useRef(0);
   const captureRef = useRef<() => string>(() => "");
+
+  useEffect(() => {
+    if (!aiOpen) return;
+    const timer = window.setTimeout(() => {
+      void optimizer.run().catch(() => undefined);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [aiOpen, optimizer.cacheKey, optimizer.run]);
 
   useEffect(() => {
     setCrossSectionZ(simulation.scene.nursingHome.z);
@@ -182,7 +200,9 @@ export default function App() {
   }, []);
 
   const stopShowcase = useCallback(() => {
+    showcaseTokenRef.current += 1;
     clearShowcaseTimers();
+    setShowcaseNote(null);
     setShowcasePhase("idle");
   }, [clearShowcaseTimers]);
 
@@ -208,26 +228,28 @@ export default function App() {
     showcaseTimersRef.current.push(exitTimer);
   }, [handleSelectCameraPreset, markGuideDone, showcasePhase, simulation.comparison]);
 
-  const applyAiBestPlan = useCallback(() => {
-    const strategies = computeParetoStrategies(
-      simulation.scene,
-      simulation.getState(),
-      simulation.telemetry,
-      simulation.evacuationTelemetry,
-      simulation.parameters,
-    );
-    simulation.applyPlan(strategies[0].plan);
-    soundscape.playChime("deploy");
-    markGuideDone("engineering");
-  }, [markGuideDone, simulation]);
+  const applyAiBestPlan = useCallback(async () => {
+    try {
+      const strategies = await optimizer.run();
+      if (strategies[0]) {
+        simulation.applyPlan(strategies[0].plan);
+        soundscape.playChime("deploy");
+        markGuideDone("engineering");
+      }
+    } catch {
+      // ignore cancelled run
+    }
+  }, [markGuideDone, optimizer, simulation]);
 
   const startShowcase = useCallback(() => {
+    const token = ++showcaseTokenRef.current;
     clearShowcaseTimers();
     simulation.resetBaseline();
     setDrawerOpen(false);
     setGuideOpen(false);
     setAiOpen(false);
     setPreviewPlan(null);
+    setShowcaseNote(null);
     setActiveTool("orbit");
     setVisualStyle("maquette");
     setLayers({ waterVelocity: true, residentField: false, vulnerableField: true });
@@ -236,12 +258,22 @@ export default function App() {
     handleSelectCameraPreset("focus");
     setShowcasePhase("act1_storm");
 
+    let resolvedStrategies: AiStrategyOption[] | null = null;
+    const optPromise = optimizer
+      .run({ rainIntensityMmH: 135, runoffMultiplier: 5.6 })
+      .then((res) => {
+        resolvedStrategies = res;
+        return res;
+      })
+      .catch(() => null);
+
     const scheduleTimer = (fn: () => void, ms: number) => {
       const id = window.setTimeout(fn, ms);
       showcaseTimersRef.current.push(id);
     };
 
     scheduleTimer(() => {
+      if (showcaseTokenRef.current !== token) return;
       simulation.updateParameters({ rainIntensityMmH: 135, runoffMultiplier: 5.6 });
       simulation.setTimeScale(30);
       simulation.setRunning(true);
@@ -249,6 +281,7 @@ export default function App() {
     }, 150);
 
     scheduleTimer(() => {
+      if (showcaseTokenRef.current !== token) return;
       simulation.lockBaseline();
       markGuideDone("baseline");
       setShowCrossSection(true);
@@ -257,29 +290,50 @@ export default function App() {
     }, 4200);
 
     scheduleTimer(() => {
-      const strategies = computeParetoStrategies(
-        simulation.scene,
-        simulation.getState(),
-        simulation.telemetry,
-        simulation.evacuationTelemetry,
-        simulation.parameters,
-      );
-      setPreviewPlan(strategies[0].plan);
-      handleSelectCameraPreset("aerial");
-      setShowcasePhase("act3_ai_deploy");
+      void (async () => {
+        if (showcaseTokenRef.current !== token) return;
+        handleSelectCameraPreset("aerial");
+        setShowcasePhase("act3_ai_deploy");
+
+        let chosenPlan: EngineeringPlanBlueprint;
+        if (resolvedStrategies?.[0]) {
+          chosenPlan = resolvedStrategies[0].plan;
+        } else {
+          setShowcaseNote("AI 正在后台并行仿真 7 套候选方案…");
+          const timeoutPromise = new Promise<null>((resolve) => {
+            const tid = window.setTimeout(() => resolve(null), 25000);
+            showcaseTimersRef.current.push(tid);
+          });
+          const result = await Promise.race([optPromise, timeoutPromise]);
+          if (showcaseTokenRef.current !== token) return;
+          if (result?.[0]) {
+            chosenPlan = result[0].plan;
+            setShowcaseNote(null);
+          } else {
+            chosenPlan = RECOMMENDED_PLANS[simulation.scene.id];
+            setShowcaseNote("寻优超时，已采用推荐模板防线继续演练");
+          }
+        }
+
+        setPreviewPlan(chosenPlan);
+        scheduleTimer(() => {
+          if (showcaseTokenRef.current !== token) return;
+          setPreviewPlan(null);
+          simulation.applyPlan(chosenPlan);
+          soundscape.playChime("deploy");
+          markGuideDone("engineering");
+
+          scheduleTimer(() => {
+            if (showcaseTokenRef.current !== token) return;
+            setShowcaseNote(null);
+            setShowCrossSection(false);
+            simulation.replayIntervention();
+            setShowcasePhase("act4_replaying");
+          }, 1600);
+        }, 1400);
+      })();
     }, 6400);
-
-    scheduleTimer(() => {
-      setPreviewPlan(null);
-      applyAiBestPlan();
-    }, 7800);
-
-    scheduleTimer(() => {
-      setShowCrossSection(false);
-      simulation.replayIntervention();
-      setShowcasePhase("act4_replaying");
-    }, 9400);
-  }, [applyAiBestPlan, clearShowcaseTimers, handleSelectCameraPreset, markGuideDone, simulation]);
+  }, [clearShowcaseTimers, handleSelectCameraPreset, markGuideDone, optimizer, simulation]);
 
   const handleSwitchScenario = useCallback((id: ScenarioId) => {
     stopShowcase();
@@ -307,10 +361,11 @@ export default function App() {
       engineering: simulation.engineering,
       currentMetrics: simulation.currentMetrics,
       comparison: simulation.comparison,
+      strategies: optimizer.strategies,
       hotspots,
       screenshot: captureRef.current(),
     });
-  }, [hotspots, simulation]);
+  }, [hotspots, optimizer.strategies, simulation]);
 
   const handleExtremeStorm = () => {
     simulation.triggerExtremeStorm();
@@ -572,6 +627,11 @@ export default function App() {
           hotspots={hotspots}
           showHotspots={showHotspots}
           showCrossSection={showCrossSection}
+          strategies={optimizer.strategies}
+          allCandidates={optimizer.all}
+          optimizerStatus={optimizer.status}
+          optimizerProgress={optimizer.progress}
+          onRequestOptimization={optimizer.run}
           onSwitchScenario={handleSwitchScenario}
           onUpdateParameters={simulation.updateParameters}
           onSetStormProfile={simulation.setStormProfile}
@@ -609,7 +669,7 @@ export default function App() {
             activeTool={activeTool}
             onToolChange={setActiveTool}
             engineering={simulation.engineering}
-            onApplyRecommended={applyAiBestPlan}
+            onApplyRecommended={() => void applyAiBestPlan()}
             onOpenAiOptimizer={() => setAiOpen(true)}
             onClearEngineering={simulation.clearEngineering}
             baselineMetrics={simulation.baselineMetrics}
@@ -657,7 +717,7 @@ export default function App() {
               <div className="director-content">
                 <span className="director-badge">{activeShowcaseInfo.badge}</span>
                 <strong>{activeShowcaseInfo.title}</strong>
-                <small>{activeShowcaseInfo.subtitle}</small>
+                <small>{showcaseNote ?? activeShowcaseInfo.subtitle}</small>
               </div>
             </motion.div></div>
           )}

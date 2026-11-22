@@ -14,7 +14,7 @@ struct SimParams {
   height: u32,
   cellCount: u32,
   runoffMultiplier: f32,
-  pad1: u32,
+  manningN: f32,
   pad2: u32,
 };
 
@@ -55,8 +55,13 @@ fn applySources(@builtin(global_invocation_id) id: vec3<u32>) {
   water[i] = clamp(safePositive(water[i] + source - drainage), 0.0, 20.0);
 }
 
-fn updatedFlux(current: f32, surfaceDelta: f32) -> f32 {
-  let next = current * params.damping + params.dt * params.gravity * params.pipeArea * surfaceDelta / params.cellSize;
+fn updatedFlux(current: f32, surfaceDelta: f32, depth: f32) -> f32 {
+  var next = safePositive(current * params.damping + params.dt * params.gravity * params.pipeArea * surfaceDelta / params.cellSize);
+  if (params.manningN > 0.0 && next > 0.0) {
+    let h = max(depth, 0.01);
+    let u = next / (h * params.cellSize);
+    next = next / (1.0 + params.dt * params.gravity * params.manningN * params.manningN * u / pow(h, 4.0 / 3.0));
+  }
   return clamp(safePositive(next), 0.0, 100000.0);
 }
 
@@ -75,25 +80,26 @@ fn updateFluxes(@builtin(global_invocation_id) id: vec3<u32>) {
     return;
   }
   let surface = terrain[i] + water[i];
+  let depth = water[i];
   if (x == 0u || buildings[i - 1u] > 0.5) {
     flux[i] = 0.0;
   } else {
-    flux[i] = updatedFlux(flux[i], surface - terrain[i - 1u] - water[i - 1u]);
+    flux[i] = updatedFlux(flux[i], surface - terrain[i - 1u] - water[i - 1u], depth);
   }
   if (x == params.width - 1u || buildings[i + 1u] > 0.5) {
     flux[n + i] = 0.0;
   } else {
-    flux[n + i] = updatedFlux(flux[n + i], surface - terrain[i + 1u] - water[i + 1u]);
+    flux[n + i] = updatedFlux(flux[n + i], surface - terrain[i + 1u] - water[i + 1u], depth);
   }
   if (y == 0u || buildings[i - params.width] > 0.5) {
     flux[2u * n + i] = 0.0;
   } else {
-    flux[2u * n + i] = updatedFlux(flux[2u * n + i], surface - terrain[i - params.width] - water[i - params.width]);
+    flux[2u * n + i] = updatedFlux(flux[2u * n + i], surface - terrain[i - params.width] - water[i - params.width], depth);
   }
   if (y == params.height - 1u || buildings[i + params.width] > 0.5) {
     flux[3u * n + i] = 0.0;
   } else {
-    flux[3u * n + i] = updatedFlux(flux[3u * n + i], surface - terrain[i + params.width] - water[i + params.width]);
+    flux[3u * n + i] = updatedFlux(flux[3u * n + i], surface - terrain[i + params.width] - water[i + params.width], depth);
   }
 }
 

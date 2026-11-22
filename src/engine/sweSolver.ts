@@ -126,6 +126,10 @@ export class CpuSweSolver implements SweSolver {
       water[index] = Math.min(20, finitePositive(water[index] + (rainfall - lossRate) * dt - drainage));
     }
 
+    const { gravity, fluxDamping, manningN } = parameters;
+    const gravityPipeStep = dt * gravity * pipeArea / cellSize;
+    const manningBase = manningN > 0 ? dt * gravity * manningN * manningN / cellSize : 0;
+
     for (let row = 0; row < height; row += 1) {
       for (let column = 0; column < width; column += 1) {
         const index = row * width + column;
@@ -137,18 +141,23 @@ export class CpuSweSolver implements SweSolver {
           continue;
         }
         const surface = terrain[index] + water[index];
+        let manningFactor = 0;
+        if (manningBase > 0) {
+          const h = Math.max(water[index], 0.01);
+          manningFactor = manningBase / (h * Math.cbrt(h) * h);
+        }
         fluxL[index] = column === 0 || this.scene.buildingMask[index - 1]
           ? 0
-          : this.updatedFlux(fluxL[index], surface - terrain[index - 1] - water[index - 1], dt, pipeArea, parameters);
+          : this.updatedFlux(fluxL[index], surface - terrain[index - 1] - water[index - 1], fluxDamping, gravityPipeStep, manningFactor);
         fluxR[index] = column === width - 1 || this.scene.buildingMask[index + 1]
           ? 0
-          : this.updatedFlux(fluxR[index], surface - terrain[index + 1] - water[index + 1], dt, pipeArea, parameters);
+          : this.updatedFlux(fluxR[index], surface - terrain[index + 1] - water[index + 1], fluxDamping, gravityPipeStep, manningFactor);
         fluxT[index] = row === 0 || this.scene.buildingMask[index - width]
           ? 0
-          : this.updatedFlux(fluxT[index], surface - terrain[index - width] - water[index - width], dt, pipeArea, parameters);
+          : this.updatedFlux(fluxT[index], surface - terrain[index - width] - water[index - width], fluxDamping, gravityPipeStep, manningFactor);
         fluxB[index] = row === height - 1 || this.scene.buildingMask[index + width]
           ? 0
-          : this.updatedFlux(fluxB[index], surface - terrain[index + width] - water[index + width], dt, pipeArea, parameters);
+          : this.updatedFlux(fluxB[index], surface - terrain[index + width] - water[index + width], fluxDamping, gravityPipeStep, manningFactor);
       }
     }
 
@@ -191,11 +200,14 @@ export class CpuSweSolver implements SweSolver {
   private updatedFlux(
     current: number,
     surfaceDelta: number,
-    dt: number,
-    pipeArea: number,
-    parameters: SimulationParameters,
+    fluxDamping: number,
+    gravityPipeStep: number,
+    manningFactor: number,
   ): number {
-    const next = current * parameters.fluxDamping + dt * parameters.gravity * pipeArea * surfaceDelta / this.scene.grid.cellSize;
+    let next = finitePositive(current * fluxDamping + gravityPipeStep * surfaceDelta);
+    if (manningFactor > 0 && next > 0) {
+      next /= 1 + manningFactor * next;
+    }
     return Math.min(100000, finitePositive(next));
   }
 }
@@ -462,6 +474,7 @@ export class WebGpuSweSolver implements SweSolver {
     integers[11] = height;
     integers[12] = width * height;
     floats[13] = parameters.runoffMultiplier;
+    floats[14] = parameters.manningN;
     this.device.queue.writeBuffer(this.uniformBuffer, offset, data);
   }
 
@@ -501,6 +514,7 @@ export function calculateTelemetry(scene: SceneDefinition, state: SimulationStat
   const cellArea = scene.grid.cellSize * scene.grid.cellSize;
   let maxDepth = 0;
   let maxVelocity = 0;
+  let maxHazardRating = 0;
   let totalVolume = 0;
   let nursingDepth = 0;
   let nursingCells = 0;
@@ -510,12 +524,17 @@ export function calculateTelemetry(scene: SceneDefinition, state: SimulationStat
   for (let index = 0; index < state.water.length; index += 1) {
     if (scene.buildingMask[index]) continue;
     const depth = state.water[index];
+    const speed = Math.hypot(state.velX[index], state.velY[index]);
+    // 人员涉水危险度 HR（依据 Defra/EA FD2321 简化：HR = h*(v+0.5) + DF）
+    const df = speed > 2 ? 1 : depth > 0.25 ? 0.5 : 0;
+    const hazardRating = depth <= 0.01 ? 0 : depth * (speed + 0.5) + df;
     openCells += 1;
     totalVolume += depth * cellArea;
     maxDepth = Math.max(maxDepth, depth);
-    maxVelocity = Math.max(maxVelocity, Math.hypot(state.velX[index], state.velY[index]));
-    if (depth > 0.35) warningCells += 1;
-    if (depth > 0.6) dangerCells += 1;
+    maxVelocity = Math.max(maxVelocity, speed);
+    maxHazardRating = Math.max(maxHazardRating, hazardRating);
+    if (hazardRating > 0.75) warningCells += 1;
+    if (hazardRating > 1.25) dangerCells += 1;
     if (scene.nursingHomeMask[index]) {
       nursingDepth += depth;
       nursingCells += 1;
@@ -526,6 +545,7 @@ export function calculateTelemetry(scene: SceneDefinition, state: SimulationStat
     nursingHomeDepth: nursingCells ? nursingDepth / nursingCells : 0,
     dangerCoverage: openCells ? dangerCells / openCells * 100 : 0,
     warningCoverage: openCells ? warningCells / openCells * 100 : 0,
+    maxHazardRating,
     totalVolume,
     averageDepth: openCells ? totalVolume / cellArea / openCells : 0,
     maxVelocity,

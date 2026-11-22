@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   Film,
   KeyRound,
   Layers,
+  Loader2,
   MapPin,
   Play,
   Radar,
@@ -23,12 +24,12 @@ import {
   Zap,
 } from "lucide-react";
 import {
-  computeParetoStrategies,
   executeAgentCommand,
   requestAiBriefingSupplement,
   type AgentCommandHandlers,
   type CloudLlmConfig,
 } from "../engine/aiCommander";
+import { DEFAULT_OPTIMIZATION_HORIZON_SEC } from "../engine/planOptimizer";
 import { getVulnerableLabel } from "../engine/scenarios";
 import type { AiCommanderMessage, AiRiskHotspot, AiStrategyOption, AiToolStep } from "../engine/types";
 
@@ -41,7 +42,7 @@ const QUICK_PROMPTS = [
   {
     icon: Zap,
     label: "特大暴雨 + AI 护老",
-    prompt: "触发 142mm/h 百年一遇极端暴雨，启动 AI 帕累托最优方案保护养老院",
+    prompt: "触发 142mm/h 极端暴雨，启动 AI 帕累托最优方案保护养老院",
   },
   {
     icon: Layers,
@@ -71,58 +72,67 @@ function formatSimpleMarkdown(text: string) {
 }
 
 function ParetoFrontierChart({
-  strategies,
+  candidates,
   hoveredId,
   appliedId,
   onHover,
 }: {
-  strategies: AiStrategyOption[];
+  candidates: AiStrategyOption[];
   hoveredId: string | null;
   appliedId: string | null;
   onHover: (item: AiStrategyOption | null) => void;
 }) {
   const W = 440;
-  const H = 104;
-  const padL = 34;
+  const H = 114;
+  const padL = 38;
   const padR = 16;
-  const padT = 14;
-  const padB = 22;
+  const padT = 16;
+  const padB = 26;
 
-  const points = strategies.map((s) => {
-    const xRatio = Math.min(1, Math.max(0.08, s.deployMinutes / 20));
-    const yRatio = Math.min(1, Math.max(0.45, s.paretoScore / 100));
+  const maxDeploy = Math.max(20, ...candidates.map((c) => c.deployMinutes));
+
+  const points = candidates.map((s) => {
+    const xRatio = Math.max(0, Math.min(1, s.deployMinutes / maxDeploy));
+    const yRatio = Math.max(0, Math.min(1, s.safetyScore / 100));
     return {
       item: s,
       cx: padL + xRatio * (W - padL - padR),
-      cy: H - padB - (yRatio - 0.45) / 0.55 * (H - padT - padB),
+      cy: H - padB - yRatio * (H - padT - padB),
     };
   });
 
-  // 按部署时间排序以连出真实帕累托前沿折线
-  const sorted = [...points].sort((a, b) => a.cx - b.cx);
-  const frontierPath = sorted.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(" ");
+  // 按部署时间排序连出非支配前沿（paretoRank === 0）
+  const frontierSorted = points
+    .filter((p) => p.item.paretoRank === 0)
+    .sort((a, b) => a.cx - b.cx);
+  const frontierPath = frontierSorted
+    .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.cx.toFixed(1)},${p.cy.toFixed(1)}`)
+    .join(" ");
 
   return (
     <div className="pareto-chart-card">
       <div className="pareto-chart-head">
-        <span><Activity size={12} />帕累托前沿</span>
-        <small>悬停预演</small>
+        <span><Activity size={12} />帕累托前沿（{candidates.length} 方案实测）</span>
+        <small>蓝点前沿 · 灰点被支配 · 悬停预演</small>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="pareto-svg">
         <line x1={padL} y1={padT} x2={padL} y2={H - padB} stroke="rgba(15,30,52,0.18)" strokeWidth="1" />
         <line x1={padL} y1={H - padB} x2={W - padR} y2={H - padB} stroke="rgba(15,30,52,0.18)" strokeWidth="1" />
-        <line x1={padL} y1={padT + 14} x2={W - padR} y2={padT + 14} stroke="rgba(15,30,52,0.08)" strokeDasharray="3 3" />
-        <line x1={padL} y1={padT + 38} x2={W - padR} y2={padT + 38} stroke="rgba(15,30,52,0.08)" strokeDasharray="3 3" />
+        <line x1={padL} y1={padT + (H - padT - padB) * 0.25} x2={W - padR} y2={padT + (H - padT - padB) * 0.25} stroke="rgba(15,30,52,0.08)" strokeDasharray="3 3" />
+        <line x1={padL} y1={padT + (H - padT - padB) * 0.5} x2={W - padR} y2={padT + (H - padT - padB) * 0.5} stroke="rgba(15,30,52,0.08)" strokeDasharray="3 3" />
+        <line x1={padL} y1={padT + (H - padT - padB) * 0.75} x2={W - padR} y2={padT + (H - padT - padB) * 0.75} stroke="rgba(15,30,52,0.08)" strokeDasharray="3 3" />
 
         {/* 无干预基准坐标原点 */}
-        <circle cx={padL + 6} cy={H - padB - 6} r={3.5} fill="#D92D20" />
-        <text x={padL + 12} y={H - padB - 3} fontSize="8.5" fill="#D92D20">基准</text>
+        <circle cx={padL} cy={H - padB} r={3.5} fill="#D92D20" />
+        <text x={padL + 6} y={H - padB - 4} fontSize="8" fill="#D92D20">基准(0,0)</text>
 
-        <path d={frontierPath} fill="none" stroke="rgba(10,102,230,0.45)" strokeWidth="1.6" strokeDasharray="4 3" />
+        {frontierPath && (
+          <path d={frontierPath} fill="none" stroke="rgba(10,102,230,0.48)" strokeWidth="1.6" strokeDasharray="4 3" />
+        )}
 
-        {points.map((p, idx) => {
+        {points.map((p) => {
+          const isFront = p.item.paretoRank === 0;
           const active = hoveredId === p.item.id || appliedId === p.item.id;
-          const shortTag = idx === 0 ? "方案 A" : idx === 1 ? "方案 B" : "方案 C";
           return (
             <g
               key={p.item.id}
@@ -130,33 +140,48 @@ function ParetoFrontierChart({
               onMouseLeave={() => onHover(null)}
               style={{ cursor: "pointer" }}
             >
-              {active && <circle cx={p.cx} cy={p.cy} r={10} fill="rgba(10,102,230,0.16)" />}
+              {active && (
+                <circle
+                  cx={p.cx}
+                  cy={p.cy}
+                  r={10}
+                  fill={isFront ? "rgba(10,102,230,0.16)" : "rgba(100,116,139,0.18)"}
+                />
+              )}
               <circle
                 cx={p.cx}
                 cy={p.cy}
-                r={active ? 5.5 : 4.5}
-                fill={idx === 0 ? "#0A66E6" : idx === 1 ? "#14805A" : "#D97706"}
+                r={active ? (isFront ? 5.8 : 4.6) : (isFront ? 4.5 : 3.2)}
+                fill={isFront ? "#0A66E6" : "#94A3B8"}
                 stroke="#FFFFFF"
-                strokeWidth="1.5"
+                strokeWidth="1.4"
               />
-              <text
-                x={p.cx}
-                y={p.cy - 8}
-                textAnchor="middle"
-                fontSize="9"
-                fontWeight={active ? "700" : "600"}
-                fill="#0B1220"
-              >
-                {shortTag} ({p.item.paretoScore.toFixed(0)})
-              </text>
+              {(isFront || active) && (
+                <text
+                  x={p.cx}
+                  y={Math.max(padT - 3, p.cy - 8)}
+                  textAnchor="middle"
+                  fontSize="8.2"
+                  fontWeight={active ? "700" : "600"}
+                  fill={isFront ? "#0B1220" : "#475569"}
+                >
+                  {p.item.badge === "帕累托最优"
+                    ? "最优"
+                    : p.item.badge === "极限压峰"
+                      ? "压峰"
+                      : p.item.badge === "最快部署"
+                        ? "快封"
+                        : p.item.title.slice(0, 4)}
+                </text>
+              )}
             </g>
           );
         })}
 
-        <text x={padL - 4} y={padT + 6} textAnchor="end" fontSize="8" fill="#607085">100</text>
-        <text x={padL - 4} y={H - padB} textAnchor="end" fontSize="8" fill="#607085">45</text>
-        <text x={W - padR} y={H - 6} textAnchor="end" fontSize="8" fill="#607085">20 min →</text>
-        <text x={padL} y={H - 6} textAnchor="start" fontSize="8" fill="#607085">0 min</text>
+        <text x={padL - 4} y={padT + 4} textAnchor="end" fontSize="8" fill="#607085">100</text>
+        <text x={padL - 4} y={H - padB + 2} textAnchor="end" fontSize="8" fill="#607085">0</text>
+        <text x={4} y={(padT + H - padB) / 2} fontSize="8" fill="#607085" transform={`rotate(-90 10 ${(padT + H - padB) / 2})`} textAnchor="middle">受困削减%</text>
+        <text x={W - padR} y={H - 6} textAnchor="end" fontSize="8" fill="#607085">部署时长(min) 0 → {Math.ceil(maxDeploy)}</text>
       </svg>
     </div>
   );
@@ -185,9 +210,9 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
       role: "assistant",
       timestamp: "实时在线",
       sourceMode: "physics-agent",
-      content: "支持自然语言调度暴雨、场景、图层与 AI 布防。",
+      content: "支持自然语言调度暴雨、场景、图层与 AI 物理寻优布防。",
       toolSteps: [
-        { tool: "swe_bridge", detail: "16,384 网格在线", durationMs: 6, status: "done" },
+        { tool: "swe_bridge", detail: "16,384 网格在线", status: "done" },
       ],
     },
   ]);
@@ -218,11 +243,9 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
     props.engineering.temporaryShelters.length,
   ]);
 
-  const strategies = useMemo(
-    () => computeParetoStrategies(props.scene, props.simState, props.telemetry, props.evacuation, props.parameters),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.scene, props.telemetry.stepCount, props.evacuation.trappedElderly, props.parameters.rainIntensityMmH],
-  );
+  const strategies = props.strategies ?? [];
+  const chartCandidates = props.allCandidates ?? strategies;
+  const isOptimizing = props.optimizerStatus === "running";
 
   const handleHoverStrategy = (strategy: AiStrategyOption | null) => {
     setHoveredId(strategy ? strategy.id : null);
@@ -282,8 +305,10 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
     setMessages((prev) => [...prev.slice(-5), userMsg, initialAiMsg]);
 
     // 异步并行查询云函数大模型简报（不阻塞本地物理引擎的即时打字机流式输出）
+    const cloudStarted = performance.now();
     void requestAiBriefingSupplement(props, trimmed, strategies[0], cloudConfig).then((cloudResult) => {
       if (!cloudResult) return;
+      const cloudDurationMs = Math.max(0, Math.round(performance.now() - cloudStarted));
       setMessages((prev) =>
         prev.map((m) => {
           if (m.id !== msgId) return m;
@@ -300,7 +325,7 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
               {
                 tool: cloudResult.mode === "cloud-llm" ? "qoder_cloud_llm" : "surrogate_gateway",
                 detail: cloudResult.mode === "cloud-llm" ? `已同步 ${cloudResult.model ?? "LLM"} 云端推理` : "已通过 /functions/v1/app 物理代理校验",
-                durationMs: 26,
+                durationMs: cloudDurationMs,
                 status: "done",
               },
             ],
@@ -422,17 +447,45 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                 <span>流速 <strong>{props.telemetry.maxVelocity.toFixed(2)} m/s</strong></span>
               </div>
 
-              <ParetoFrontierChart
-                strategies={strategies}
-                hoveredId={hoveredId}
-                appliedId={appliedId}
-                onHover={handleHoverStrategy}
-              />
+              {isOptimizing && (
+                <div className="ai-optimizer-progress" role="status">
+                  <Loader2 size={13} className="benchmark-spinner" />
+                  <span>
+                    物理寻优中 {props.optimizerProgress.done}/{props.optimizerProgress.total} · 每套方案后台完整仿真 {DEFAULT_OPTIMIZATION_HORIZON_SEC} s
+                  </span>
+                </div>
+              )}
+
+              {chartCandidates.length > 0 && (
+                <ParetoFrontierChart
+                  candidates={chartCandidates}
+                  hoveredId={hoveredId}
+                  appliedId={appliedId}
+                  onHover={handleHoverStrategy}
+                />
+              )}
+
+              {strategies.length === 0 && !isOptimizing && (
+                <div className="ai-optimizer-empty">
+                  <p>{props.optimizerStatus === "error" ? "寻优计算被中断或失败，请重试。" : "点击运行多目标仿真寻优，基于真实物理场评估 7 套候选方案。"}</p>
+                  <button
+                    type="button"
+                    className="ai-apply-btn"
+                    onClick={() => void props.onRequestOptimization()}
+                  >
+                    <Play size={13} />启动物理寻优
+                  </button>
+                </div>
+              )}
 
               <div className="ai-strategy-list">
                 {strategies.map((item) => {
                   const isApplied = appliedId === item.id;
                   const isHovered = hoveredId === item.id;
+                  const cutLabel =
+                    item.focusVolumeCutPct >= 0
+                      ? `↓${item.focusVolumeCutPct}%`
+                      : `↑${Math.abs(item.focusVolumeCutPct)}%`;
                   return (
                     <div
                       key={item.id}
@@ -464,15 +517,18 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                       </div>
 
                       <div className="ai-metrics-row">
-                        <span>截留 <strong>{item.interceptedFluxPct}%</strong></span>
+                        <span>重点区蓄水 <strong>{cutLabel}</strong></span>
                         <span>受困 <strong>{item.expectedTrappedDrop}</strong></span>
                         <span>控深 <strong>{item.expectedDepthDrop}</strong></span>
+                        <span>≈<strong>{Math.round(item.deployMinutes)} min</strong></span>
                         <span><em>{item.resourceSummary}</em></span>
+                        <span><small>{item.evaluation.computeMs.toFixed(0)} ms</small></span>
                       </div>
                       <div className="ai-card-actions">
                         <button
                           type="button"
                           className="ai-apply-btn"
+                          disabled={isOptimizing}
                           onClick={() => handleApplyStrategy(item, false)}
                         >
                           {isApplied ? <CheckCircle2 size={13} /> : <Sparkles size={13} />}
@@ -482,6 +538,7 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                           <button
                             type="button"
                             className="ai-replay-btn"
+                            disabled={isOptimizing}
                             onClick={() => handleApplyStrategy(item, true)}
                           >
                             <Play size={12} />部署并复演
@@ -524,9 +581,13 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                       <button
                         type="button"
                         className="ai-replay-btn"
-                        onClick={() => handleApplyStrategy(strategies[0], false)}
+                        disabled={isOptimizing}
+                        onClick={() => {
+                          if (strategies[0]) handleApplyStrategy(strategies[0], false);
+                          else void props.onRequestOptimization().then((s) => s[0] && handleApplyStrategy(s[0], false));
+                        }}
                       >
-                        <MapPin size={12} />部署最优方案
+                        <MapPin size={12} />{strategies[0] ? "部署最优方案" : "寻优并部署"}
                       </button>
                     </div>
                   </div>
@@ -630,7 +691,11 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                             <i>●</i>
                             <code>{step.tool}</code>
                             <span>{step.detail}</span>
-                            <em>{step.status === "running" ? "…" : `${step.durationMs}ms`}</em>
+                            {step.status === "running" ? (
+                              <em>…</em>
+                            ) : step.durationMs !== undefined ? (
+                              <em>{step.durationMs}ms</em>
+                            ) : null}
                           </span>
                         ))}
                       </div>

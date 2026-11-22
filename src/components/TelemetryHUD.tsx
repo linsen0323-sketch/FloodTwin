@@ -144,7 +144,7 @@ export default function TelemetryHUD({ telemetry, evacuation, history, baselineH
       </section>
 
       <div className="telemetry-footnote">
-        <span><AlertTriangle size={13} />危险区 <strong>{telemetry.dangerCoverage.toFixed(1)}%</strong></span>
+        <span><AlertTriangle size={13} />危险区(HR&gt;1.25) <strong>{telemetry.dangerCoverage.toFixed(1)}%</strong></span>
         <span>积水量 <strong><SpringNumber value={telemetry.totalVolume} /> m³</strong></span>
       </div>
     </motion.aside>

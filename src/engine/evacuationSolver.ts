@@ -1,3 +1,4 @@
+import { computeEvacuationFlowField, createEmptyFlowField } from "./evacuationField";
 import type {
   EvacuationTelemetry,
   EvacuationState,
@@ -13,259 +14,27 @@ export const AGENT_EVACUATING = 0;
 export const AGENT_SAFE = 1;
 export const AGENT_TRAPPED = 2;
 
-const SQRT2 = Math.sqrt(2);
 const SPATIAL_CELL_SIZE = 2;
 
-const INLINE_EVACUATION_WORKER_CODE = `
-const SQRT2 = Math.sqrt(2);
-class MinHeap {
-  constructor() { this.indices = []; this.costs = []; this.currentCost = 0; }
-  clear() { this.indices.length = 0; this.costs.length = 0; }
-  push(index, cost) {
-    let pos = this.indices.length;
-    this.indices.push(index);
-    this.costs.push(cost);
-    while (pos > 0) {
-      const parent = (pos - 1) >> 1;
-      if (this.costs[parent] <= cost) break;
-      this.indices[pos] = this.indices[parent];
-      this.costs[pos] = this.costs[parent];
-      pos = parent;
-    }
-    this.indices[pos] = index;
-    this.costs[pos] = cost;
-  }
-  pop() {
-    if (!this.indices.length) return -1;
-    const res = this.indices[0];
-    this.currentCost = this.costs[0];
-    const lastIdx = this.indices.pop();
-    const lastCost = this.costs.pop();
-    if (!this.indices.length) return res;
-    let pos = 0;
-    while (true) {
-      const left = pos * 2 + 1;
-      if (left >= this.indices.length) break;
-      const right = left + 1;
-      const child = right < this.indices.length && this.costs[right] < this.costs[left] ? right : left;
-      if (this.costs[child] >= lastCost) break;
-      this.indices[pos] = this.indices[child];
-      this.costs[pos] = this.costs[child];
-      pos = child;
-    }
-    this.indices[pos] = lastIdx;
-    this.costs[pos] = lastCost;
-    return res;
-  }
-}
-const heap = new MinHeap();
-let scene = null;
-function worldToGrid(val, size, cellSize) {
-  return Math.max(0, Math.min(size - 1, Math.round(val / cellSize + (size - 1) / 2)));
-}
-function waterRisk(depth, vulnerable) {
-  const onset = vulnerable ? 0.06 : 0.12;
-  const scale = vulnerable ? 0.15 : 0.25;
-  const excess = Math.max(0, depth - onset) / scale;
-  let risk = (vulnerable ? 28 : 15) * excess * excess;
-  if (vulnerable && depth > 0.15) risk += (depth - 0.15) * 45;
-  if (!vulnerable && depth > 0.25) risk += (depth - 0.25) * 24;
-  if (depth > (vulnerable ? 0.25 : 0.55)) risk += vulnerable ? 180 : 110;
-  return risk;
-}
-function computeCost(water, vulnerable, distances) {
-  const { width, height, cellSize } = scene.grid;
-  distances.fill(Infinity);
-  heap.clear();
-  for (const shelter of scene.shelters) {
-    const minC = worldToGrid(shelter.x - shelter.radius, width, cellSize);
-    const maxC = worldToGrid(shelter.x + shelter.radius, width, cellSize);
-    const minR = worldToGrid(shelter.z - shelter.radius, height, cellSize);
-    const maxR = worldToGrid(shelter.z + shelter.radius, height, cellSize);
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        const idx = r * width + c;
-        if (scene.buildingMask[idx]) continue;
-        const x = (c - (width - 1) / 2) * cellSize;
-        const z = (r - (height - 1) / 2) * cellSize;
-        if (Math.hypot(x - shelter.x, z - shelter.z) <= shelter.radius * 0.8) {
-          distances[idx] = 0;
-          heap.push(idx, 0);
-        }
-      }
-    }
-  }
-  while (true) {
-    const cur = heap.pop();
-    if (cur < 0) break;
-    const curCost = heap.currentCost;
-    if (curCost > distances[cur]) continue;
-    const row = Math.floor(cur / width);
-    const col = cur % width;
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dz) continue;
-        const nc = col + dx, nr = row + dz;
-        if (nc < 0 || nc >= width || nr < 0 || nr >= height) continue;
-        const next = nr * width + nc;
-        if (scene.buildingMask[next]) continue;
-        if (dx && dz && (scene.buildingMask[row * width + nc] || scene.buildingMask[nr * width + col])) continue;
-        const stepLen = cellSize * (dx && dz ? SQRT2 : 1);
-        const rise = scene.terrain[cur] - scene.terrain[next];
-        const depth = (water[cur] + water[next]) * 0.5;
-        const slopeCost = 1 + Math.abs(rise) * 1.8 + Math.max(0, rise) * 1.1;
-        const cand = curCost + stepLen * slopeCost + waterRisk(depth, vulnerable) * stepLen;
-        if (cand < distances[next]) {
-          distances[next] = cand;
-          heap.push(next, cand);
-        }
-      }
-    }
-  }
-}
-function computeDirs(distances, dirX, dirY) {
-  const { width, height, cellSize } = scene.grid;
-  const cells = width * height;
-  const smoothX = new Float32Array(cells);
-  const smoothY = new Float32Array(cells);
-  for (let r = 0; r < height; r++) {
-    for (let c = 0; c < width; c++) {
-      const idx = r * width + c;
-      if (scene.buildingMask[idx] || !Number.isFinite(distances[idx])) continue;
-      const left = c > 0 ? distances[idx - 1] : distances[idx];
-      const right = c < width - 1 ? distances[idx + 1] : distances[idx];
-      const top = r > 0 ? distances[idx - width] : distances[idx];
-      const bottom = r < height - 1 ? distances[idx + width] : distances[idx];
-      const gx = ((Number.isFinite(right) ? right : distances[idx]) - (Number.isFinite(left) ? left : distances[idx])) / (2 * cellSize);
-      const gy = ((Number.isFinite(bottom) ? bottom : distances[idx]) - (Number.isFinite(top) ? top : distances[idx])) / (2 * cellSize);
-      let len = Math.hypot(gx, gy);
-      if (len > 1e-5) { dirX[idx] = -gx / len; dirY[idx] = -gy / len; continue; }
-      let best = distances[idx], bx = 0, by = 0;
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dz) continue;
-          const nc = c + dx, nr = r + dz;
-          if (nc < 0 || nc >= width || nr < 0 || nr >= height) continue;
-          const next = nr * width + nc;
-          if (distances[next] < best) { best = distances[next]; bx = dx; by = dz; }
-        }
-      }
-      len = Math.hypot(bx, by);
-      if (len) { dirX[idx] = bx / len; dirY[idx] = by / len; }
-    }
-  }
-  smoothX.set(dirX); smoothY.set(dirY);
-  for (let r = 1; r < height - 1; r++) {
-    for (let c = 1; c < width - 1; c++) {
-      const idx = r * width + c;
-      if (scene.buildingMask[idx]) continue;
-      let sx = smoothX[idx] * 2, sy = smoothY[idx] * 2;
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dz) continue;
-          const next = idx + dz * width + dx;
-          sx += smoothX[next]; sy += smoothY[next];
-        }
-      }
-      const len = Math.hypot(sx, sy);
-      if (len > 1e-5) { dirX[idx] = sx / len; dirY[idx] = sy / len; }
-    }
-  }
-}
-self.onmessage = (event) => {
-  const data = event.data;
-  if (data.type === "init" && data.scene) { scene = data.scene; return; }
-  if (data.type === "environment" && scene) {
-    scene.terrain.set(data.terrain);
-    scene.buildingMask.set(data.buildingMask);
-    scene.shelters = data.shelters;
-    return;
-  }
-  if (data.type !== "compute" || !scene || !data.water) return;
-  const t0 = performance.now();
-  const cells = scene.grid.width * scene.grid.height;
-  const field = {
-    residentCost: new Float32Array(cells),
-    vulnerableCost: new Float32Array(cells),
-    residentDirX: new Float32Array(cells),
-    residentDirY: new Float32Array(cells),
-    vulnerableDirX: new Float32Array(cells),
-    vulnerableDirY: new Float32Array(cells),
-  };
-  computeCost(data.water, false, field.residentCost);
-  computeCost(data.water, true, field.vulnerableCost);
-  computeDirs(field.residentCost, field.residentDirX, field.residentDirY);
-  computeDirs(field.vulnerableCost, field.vulnerableDirX, field.vulnerableDirY);
-  self.postMessage({ version: data.version, computeMs: performance.now() - t0, field }, [
-    field.residentCost.buffer, field.vulnerableCost.buffer,
-    field.residentDirX.buffer, field.residentDirY.buffer,
-    field.vulnerableDirX.buffer, field.vulnerableDirY.buffer
-  ]);
-};
-`;
-
-class MinHeap {
-  private indices: number[] = [];
-  private costs: number[] = [];
-  currentCost = 0;
-
-  clear(): void {
-    this.indices.length = 0;
-    this.costs.length = 0;
-  }
-
-  push(index: number, cost: number): void {
-    let position = this.indices.length;
-    this.indices.push(index);
-    this.costs.push(cost);
-    while (position > 0) {
-      const parent = (position - 1) >> 1;
-      if (this.costs[parent] <= cost) break;
-      this.indices[position] = this.indices[parent];
-      this.costs[position] = this.costs[parent];
-      position = parent;
-    }
-    this.indices[position] = index;
-    this.costs[position] = cost;
-  }
-
-  pop(): number {
-    if (!this.indices.length) return -1;
-    const result = this.indices[0];
-    this.currentCost = this.costs[0];
-    const lastIndex = this.indices.pop()!;
-    const lastCost = this.costs.pop()!;
-    if (!this.indices.length) return result;
-    let position = 0;
-    while (true) {
-      const left = position * 2 + 1;
-      if (left >= this.indices.length) break;
-      const right = left + 1;
-      const child = right < this.indices.length && this.costs[right] < this.costs[left] ? right : left;
-      if (this.costs[child] >= lastCost) break;
-      this.indices[position] = this.indices[child];
-      this.costs[position] = this.costs[child];
-      position = child;
-    }
-    this.indices[position] = lastIndex;
-    this.costs[position] = lastCost;
-    return result;
-  }
+export interface EvacuationSolverOptions {
+  useWorker?: boolean;
+  fieldIntervalSec?: number;
+  realtimeThrottleMs?: number;
 }
 
 export class EvacuationSolver {
   readonly state: EvacuationState;
   private readonly scene: SceneDefinition;
-  private readonly heap = new MinHeap();
+  private readonly useWorker: boolean;
+  private readonly fieldIntervalSec: number;
+  private readonly realtimeThrottleMs: number;
   private readonly spatialSize: number;
   private readonly spatialHeads: Int32Array;
   private readonly spatialNext: Int32Array;
-  private readonly smoothX: Float32Array;
-  private readonly smoothY: Float32Array;
+  private readonly preparationTimes: Float32Array;
   private randomState = 0x9e3779b9;
   private activated = false;
   private activationTime = 0;
-  private readonly preparationTimes: Float32Array;
   private lastFieldTime = -Infinity;
   private lastFieldReal = -Infinity;
   private waterSignature = 0;
@@ -273,20 +42,20 @@ export class EvacuationSolver {
   private boundaryForceZ = 0;
   private telemetryValue: EvacuationTelemetry;
   private worker: Worker | null = null;
-  private workerUrl: string | null = null;
   private fieldPending = false;
   private fieldRequestVersion = 0;
   private latestWater: Float32Array;
 
-  constructor(scene: SceneDefinition, count = 360) {
+  constructor(scene: SceneDefinition, count = 360, options: EvacuationSolverOptions = {}) {
     this.scene = scene;
+    this.useWorker = options.useWorker ?? true;
+    this.fieldIntervalSec = options.fieldIntervalSec ?? 0.4;
+    this.realtimeThrottleMs = options.realtimeThrottleMs ?? 60;
     const cells = scene.grid.width * scene.grid.height;
     this.spatialSize = Math.ceil(scene.grid.worldSize / SPATIAL_CELL_SIZE);
     this.spatialHeads = new Int32Array(this.spatialSize * this.spatialSize);
     this.spatialNext = new Int32Array(count);
     this.preparationTimes = new Float32Array(count);
-    this.smoothX = new Float32Array(cells);
-    this.smoothY = new Float32Array(cells);
     this.state = {
       count,
       x: new Float32Array(count),
@@ -297,14 +66,7 @@ export class EvacuationSolver {
       status: new Uint8Array(count),
       time: 0,
       fieldVersion: 0,
-      flowField: {
-        residentCost: new Float32Array(cells),
-        vulnerableCost: new Float32Array(cells),
-        residentDirX: new Float32Array(cells),
-        residentDirY: new Float32Array(cells),
-        vulnerableDirX: new Float32Array(cells),
-        vulnerableDirY: new Float32Array(cells),
-      },
+      flowField: createEmptyFlowField(cells),
     };
     this.telemetryValue = {
       total: count,
@@ -319,7 +81,7 @@ export class EvacuationSolver {
       lastFieldMs: 0,
     };
     this.latestWater = scene.initialWater;
-    this.initializeWorker();
+    if (this.useWorker) this.initializeWorker();
     this.reset();
   }
 
@@ -330,10 +92,6 @@ export class EvacuationSolver {
   dispose(): void {
     this.worker?.terminate();
     this.worker = null;
-    if (this.workerUrl) {
-      URL.revokeObjectURL(this.workerUrl);
-      this.workerUrl = null;
-    }
     this.fieldPending = false;
   }
 
@@ -380,7 +138,7 @@ export class EvacuationSolver {
       this.spawnAgent(agent, kind);
     }
     this.rebuildFields(this.scene.initialWater);
-    this.requestFieldRebuild(this.scene.initialWater);
+    if (this.worker) this.requestFieldRebuild(this.scene.initialWater);
     this.lastFieldTime = 0;
     this.waterSignature = this.computeWaterSignature(this.scene.initialWater);
     this.updateTelemetry();
@@ -393,10 +151,11 @@ export class EvacuationSolver {
       this.activationTime = simulation.time;
     }
     const now = performance.now();
-    const signature = this.computeWaterSignature(simulation.water);
-    const timeDue = simulation.time - this.lastFieldTime >= 0.4;
-    const waterChanged = Math.abs(signature - this.waterSignature) > 0.65;
-    if ((timeDue || waterChanged) && !this.fieldPending && now - this.lastFieldReal >= 60) {
+    const timeDue = simulation.time - this.lastFieldTime >= this.fieldIntervalSec;
+    const signature = this.realtimeThrottleMs > 0 ? this.computeWaterSignature(simulation.water) : 0;
+    const waterChanged = this.realtimeThrottleMs > 0 && Math.abs(signature - this.waterSignature) > 0.65;
+    const realReady = this.realtimeThrottleMs === 0 || now - this.lastFieldReal >= this.realtimeThrottleMs;
+    if ((timeDue || waterChanged) && !this.fieldPending && realReady) {
       this.requestFieldRebuild(simulation.water);
       this.lastFieldTime = simulation.time;
       this.lastFieldReal = now;
@@ -414,11 +173,9 @@ export class EvacuationSolver {
   }
 
   private initializeWorker(): void {
-    if (typeof Worker === "undefined" || typeof Blob === "undefined") return;
+    if (!this.useWorker || typeof Worker === "undefined") return;
     try {
-      const blob = new Blob([INLINE_EVACUATION_WORKER_CODE], { type: "application/javascript" });
-      this.workerUrl = URL.createObjectURL(blob);
-      this.worker = new Worker(this.workerUrl);
+      this.worker = new Worker(new URL("./evacuationWorker.ts", import.meta.url), { type: "module" });
       this.worker.onmessage = (event: MessageEvent<{ version: number; computeMs: number; field: EvacuationState["flowField"] }>) => {
         if (event.data.version !== this.fieldRequestVersion) return;
         this.fieldPending = false;
@@ -465,161 +222,13 @@ export class EvacuationSolver {
 
   private rebuildFields(water: Float32Array): void {
     const started = performance.now();
-    this.computeCostField(water, false, this.state.flowField.residentCost);
-    this.computeCostField(water, true, this.state.flowField.vulnerableCost);
-    this.computeDirections(
-      this.state.flowField.residentCost,
-      this.state.flowField.residentDirX,
-      this.state.flowField.residentDirY,
-    );
-    this.computeDirections(
-      this.state.flowField.vulnerableCost,
-      this.state.flowField.vulnerableDirX,
-      this.state.flowField.vulnerableDirY,
-    );
+    this.state.flowField = computeEvacuationFlowField(this.scene, water);
     this.state.fieldVersion += 1;
     this.telemetryValue = {
       ...this.telemetryValue,
       fieldUpdates: this.state.fieldVersion,
       lastFieldMs: performance.now() - started,
     };
-  }
-
-  private computeCostField(water: Float32Array, vulnerable: boolean, distances: Float32Array): void {
-    const { width, height, cellSize } = this.scene.grid;
-    distances.fill(Infinity);
-    this.heap.clear();
-    for (const shelter of this.scene.shelters) {
-      const minColumn = this.worldToGrid(shelter.x - shelter.radius, width);
-      const maxColumn = this.worldToGrid(shelter.x + shelter.radius, width);
-      const minRow = this.worldToGrid(shelter.z - shelter.radius, height);
-      const maxRow = this.worldToGrid(shelter.z + shelter.radius, height);
-      for (let row = minRow; row <= maxRow; row += 1) {
-        for (let column = minColumn; column <= maxColumn; column += 1) {
-          const index = row * width + column;
-          if (this.scene.buildingMask[index]) continue;
-          const x = (column - (width - 1) / 2) * cellSize;
-          const z = (row - (height - 1) / 2) * cellSize;
-          if (Math.hypot(x - shelter.x, z - shelter.z) <= shelter.radius * 0.8) {
-            distances[index] = 0;
-            this.heap.push(index, 0);
-          }
-        }
-      }
-    }
-    while (true) {
-      const current = this.heap.pop();
-      if (current < 0) break;
-      const currentCost = this.heap.currentCost;
-      if (currentCost > distances[current]) continue;
-      const row = Math.floor(current / width);
-      const column = current % width;
-      for (let dz = -1; dz <= 1; dz += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          if (!dx && !dz) continue;
-          const nextColumn = column + dx;
-          const nextRow = row + dz;
-          if (nextColumn < 0 || nextColumn >= width || nextRow < 0 || nextRow >= height) continue;
-          const next = nextRow * width + nextColumn;
-          if (this.scene.buildingMask[next]) continue;
-          if (dx && dz) {
-            if (this.scene.buildingMask[row * width + nextColumn] || this.scene.buildingMask[nextRow * width + column]) continue;
-          }
-          const stepLength = cellSize * (dx && dz ? SQRT2 : 1);
-          const rise = this.scene.terrain[current] - this.scene.terrain[next];
-          const depth = (water[current] + water[next]) * 0.5;
-          const slopeCost = 1 + Math.abs(rise) * 1.8 + Math.max(0, rise) * 1.1;
-          const riskCost = this.waterRisk(depth, vulnerable) * stepLength;
-          const candidate = currentCost + stepLength * slopeCost + riskCost;
-          if (candidate < distances[next]) {
-            distances[next] = candidate;
-            this.heap.push(next, candidate);
-          }
-        }
-      }
-    }
-  }
-
-  private waterRisk(depth: number, vulnerable: boolean): number {
-    const onset = vulnerable ? 0.06 : 0.12;
-    const scale = vulnerable ? 0.15 : 0.25;
-    const excess = Math.max(0, depth - onset) / scale;
-    let risk = (vulnerable ? 28 : 15) * excess * excess;
-    if (vulnerable && depth > 0.15) risk += (depth - 0.15) * 45;
-    if (!vulnerable && depth > 0.25) risk += (depth - 0.25) * 24;
-    if (depth > (vulnerable ? 0.25 : 0.55)) risk += vulnerable ? 180 : 110;
-    return risk;
-  }
-
-  private computeDirections(distances: Float32Array, dirX: Float32Array, dirY: Float32Array): void {
-    const { width, height, cellSize } = this.scene.grid;
-    dirX.fill(0);
-    dirY.fill(0);
-    for (let row = 0; row < height; row += 1) {
-      for (let column = 0; column < width; column += 1) {
-        const index = row * width + column;
-        if (this.scene.buildingMask[index] || !Number.isFinite(distances[index])) continue;
-        const left = column > 0 ? distances[index - 1] : distances[index];
-        const right = column < width - 1 ? distances[index + 1] : distances[index];
-        const top = row > 0 ? distances[index - width] : distances[index];
-        const bottom = row < height - 1 ? distances[index + width] : distances[index];
-        let gradientX = (Number.isFinite(right) ? right : distances[index]) - (Number.isFinite(left) ? left : distances[index]);
-        let gradientY = (Number.isFinite(bottom) ? bottom : distances[index]) - (Number.isFinite(top) ? top : distances[index]);
-        gradientX /= 2 * cellSize;
-        gradientY /= 2 * cellSize;
-        let length = Math.hypot(gradientX, gradientY);
-        if (length > 1e-5) {
-          dirX[index] = -gradientX / length;
-          dirY[index] = -gradientY / length;
-          continue;
-        }
-        let best = distances[index];
-        let bestX = 0;
-        let bestY = 0;
-        for (let dz = -1; dz <= 1; dz += 1) {
-          for (let dx = -1; dx <= 1; dx += 1) {
-            if (!dx && !dz) continue;
-            const nextColumn = column + dx;
-            const nextRow = row + dz;
-            if (nextColumn < 0 || nextColumn >= width || nextRow < 0 || nextRow >= height) continue;
-            const next = nextRow * width + nextColumn;
-            if (distances[next] < best) {
-              best = distances[next];
-              bestX = dx;
-              bestY = dz;
-            }
-          }
-        }
-        length = Math.hypot(bestX, bestY);
-        if (length) {
-          dirX[index] = bestX / length;
-          dirY[index] = bestY / length;
-        }
-      }
-    }
-    this.smoothX.set(dirX);
-    this.smoothY.set(dirY);
-    for (let row = 1; row < height - 1; row += 1) {
-      for (let column = 1; column < width - 1; column += 1) {
-        const index = row * width + column;
-        if (this.scene.buildingMask[index]) continue;
-        let sumX = this.smoothX[index] * 2;
-        let sumY = this.smoothY[index] * 2;
-        for (let dz = -1; dz <= 1; dz += 1) {
-          for (let dx = -1; dx <= 1; dx += 1) {
-            if (!dx && !dz) continue;
-            const next = index + dz * width + dx;
-            sumX += this.smoothX[next];
-            sumY += this.smoothY[next];
-          }
-        }
-        const length = Math.hypot(sumX, sumY);
-        if (length > 1e-5) {
-          dirX[index] = sumX / length;
-          dirY[index] = sumY / length;
-        }
-      }
-    }
   }
 
   private moveAgents(dt: number, water: Float32Array): void {
