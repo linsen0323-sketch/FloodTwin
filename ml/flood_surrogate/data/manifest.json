@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-27T06:57:55.458Z",
+  "generationElapsedSec": 668.1,
+  "workerCount": 24,
+  "gridSize": 128,
+  "horizonSec": 120,
+  "macroDtSec": 0.5,
+  "scenarios": [
+    "old-town-care-home",
+    "underpass-metro",
+    "mountain-campus"
+  ],
+  "inputChannels": [
+    "terrain_rel",
+    "slope_x",
+    "slope_z",
+    "obstacle_mask",
+    "initial_water_x4",
+    "inflow_0_60_sqrt",
+    "inflow_60_120_sqrt",
+    "effective_drain_x10"
+  ],
+  "targetChannels": [
+    "peak_depth_m",
+    "peak_flux_m2s"
+  ],
+  "metaColumns": [
+    "scenario_idx",
+    "group_id",
+    "variant_idx",
+    "is_chicago"
+  ],
+  "totalSamples": 3600,
+  "nanCount": 0,
+  "splits": {
+    "train": {
+      "samples": 2880,
+      "groups": 720,
+      "xShape": [
+        2880,
+        8,
+        128,
+        128
+      ],
+      "yShape": [
+        2880,
+        2,
+        128,
+        128
+      ],
+      "metaShape": [
+        2880,
+        4
+      ],
+      "nanCount": 0,
+      "maxAbsCounterfactualDeltaDepthM": 1.9257,
+      "meanFocusDepthDropM": 0.0111,
+      "effectiveInterventionRatio": 0.5079,
+      "inputChannels": [
+        {
+          "name": "terrain_rel",
+          "min": -2.36405,
+          "max": 1.857531,
+          "mean": 0,
+          "std": 0.718396
+        },
+        {
+          "name": "slope_x",
+          "min": -0.348528,
+          "max": 0.363786,
+          "mean": -0.000154,
+          "std": 0.071307
+        },
+        {
+          "name": "slope_z",
+          "min": -2,
+          "max": 2,
+          "mean": -0.009427,
+          "std": 0.202036
+        },
+        {
+          "name": "obstacle_mask",
+          "min": 0,
+          "max": 1,
+          "mean": 0.094069,
+          "std": 0.291925
+        },
+        {
+          "name": "initial_water_x4",
+          "min": 0,
+          "max": 0.8,
+          "mean": 0.064296,
+          "std": 0.170585
+        },
+        {
+          "name": "inflow_0_60_sqrt",
+          "min": 0,
+          "max": 1.509804,
+          "mean": 0.187415,
+          "std": 0.113094
+        },
+        {
+          "name": "inflow_60_120_sqrt",
+          "min": 0,
+          "max": 1.509804,
+          "mean": 0.217647,
+          "std": 0.135753
+        },
+        {
+          "name": "effective_drain_x10",
+          "min": 0,
+          "max": 1.152,
+          "mean": 0.000177,
+          "std": 0.009012
+        }
+      ],
+      "targetChannels": [
+        {
+          "name": "peak_depth_m",
+          "min": 0,
+          "max": 2.10971,
+          "mean": 0.037628,
+          "std": 0.135056
+        },
+        {
+          "name": "peak_flux_m2s",
+          "min": 0,
+          "max": 5,
+          "mean": 0.048808,
+          "std": 0.196094
+        }
+      ]
+    },
+    "val": {
+      "samples": 360,
+      "groups": 90,
+      "xShape": [
+        360,
+        8,
+        128,
+        128
+      ],
+      "yShape": [
+        360,
+        2,
+        128,
+        128
+      ],
+      "metaShape": [
+        360,
+        4
+      ],
+      "nanCount": 0,
+      "maxAbsCounterfactualDeltaDepthM": 1.7595,
+      "meanFocusDepthDropM": 0.0091,
+      "effectiveInterventionRatio": 0.4667,
+      "inputChannels": [
+        {
+          "name": "terrain_rel",
+          "min": -2.337613,
+          "max": 1.837454,
+          "mean": 0,
+          "std": 0.71857
+        },
+        {
+          "name": "slope_x",
+          "min": -0.338403,
+          "max": 0.343004,
+          "mean": -0.000154,
+          "std": 0.071243
+        },
+        {
+          "name": "slope_z",
+          "min": -2,
+          "max": 2,
+          "mean": -0.009426,
+          "std": 0.202
+        },
+        {
+          "name": "obstacle_mask",
+          "min": 0,
+          "max": 1,
+          "mean": 0.094175,
+          "std": 0.292072
+        },
+        {
+          "name": "initial_water_x4",
+          "min": 0,
+          "max": 0.8,
+          "mean": 0.064249,
+          "std": 0.170511
+        },
+        {
+          "name": "inflow_0_60_sqrt",
+          "min": 0,
+          "max": 1.493337,
+          "mean": 0.191503,
+          "std": 0.115417
+        },
+        {
+          "name": "inflow_60_120_sqrt",
+          "min": 0,
+          "max": 1.493337,
+          "mean": 0.220104,
+          "std": 0.135103
+        },
+        {
+          "name": "effective_drain_x10",
+          "min": 0,
+          "max": 1.104,
+          "mean": 0.00019,
+          "std": 0.009512
+        }
+      ],
+      "targetChannels": [
+        {
+          "name": "peak_depth_m",
+          "min": 0,
+          "max": 2.040548,
+          "mean": 0.037603,
+          "std": 0.134292
+        },
+        {
+          "name": "peak_flux_m2s",
+          "min": 0,
+          "max": 5,
+          "mean": 0.048573,
+          "std": 0.194834
+        }
+      ]
+    },
+    "test": {
+      "samples": 360,
+      "groups": 90,
+      "xShape": [
+        360,
+        8,
+        128,
+        128
+      ],
+      "yShape": [
+        360,
+        2,
+        128,
+        128
+      ],
+      "metaShape": [
+        360,
+        4
+      ],
+      "nanCount": 0,
+      "maxAbsCounterfactualDeltaDepthM": 1.8933,
+      "meanFocusDepthDropM": 0.0099,
+      "effectiveInterventionRatio": 0.5037,
+      "inputChannels": [
+        {
+          "name": "terrain_rel",
+          "min": -2.337613,
+          "max": 1.837454,
+          "mean": 0,
+          "std": 0.71857
+        },
+        {
+          "name": "slope_x",
+          "min": -0.338403,
+          "max": 0.343004,
+          "mean": -0.000154,
+          "std": 0.071243
+        },
+        {
+          "name": "slope_z",
+          "min": -2,
+          "max": 2,
+          "mean": -0.009426,
+          "std": 0.202
+        },
+        {
+          "name": "obstacle_mask",
+          "min": 0,
+          "max": 1,
+          "mean": 0.093955,
+          "std": 0.291767
+        },
+        {
+          "name": "initial_water_x4",
+          "min": 0,
+          "max": 0.8,
+          "mean": 0.06427,
+          "std": 0.170546
+        },
+        {
+          "name": "inflow_0_60_sqrt",
+          "min": 0,
+          "max": 1.379548,
+          "mean": 0.1933,
+          "std": 0.114251
+        },
+        {
+          "name": "inflow_60_120_sqrt",
+          "min": 0,
+          "max": 1.379548,
+          "mean": 0.218064,
+          "std": 0.132788
+        },
+        {
+          "name": "effective_drain_x10",
+          "min": 0,
+          "max": 1.104,
+          "mean": 0.000198,
+          "std": 0.00983
+        }
+      ],
+      "targetChannels": [
+        {
+          "name": "peak_depth_m",
+          "min": 0,
+          "max": 1.983817,
+          "mean": 0.037618,
+          "std": 0.135245
+        },
+        {
+          "name": "peak_flux_m2s",
+          "min": 0,
+          "max": 5,
+          "mean": 0.049095,
+          "std": 0.198302
+        }
+      ]
+    }
+  }
+}

@@ -10,4 +10,13 @@ dist/
 .impeccable/
 node_modules/.cache/
 .qoder/
+ml/flood_surrogate/data/train_*.npy
+ml/flood_surrogate/data/val_*.npy
+ml/flood_surrogate/data/test_*.npy
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+public/ort/
+demo/*.mp4
 

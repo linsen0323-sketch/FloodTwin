@@ -453,6 +453,15 @@ function dominates(a: PlanEvaluation, b: PlanEvaluation): boolean {
   return noWorse && strictlyBetter;
 }
 
+function isFeasibleImprovement(evaluation: PlanEvaluation, baseline: PlanEvaluation): boolean {
+  if (evaluation.lifeRisk > baseline.lifeRisk) return false;
+  return (
+    evaluation.lifeRisk < baseline.lifeRisk ||
+    evaluation.focusPeakDepth < baseline.focusPeakDepth - 0.004 ||
+    evaluation.focusVolumeIntegral < baseline.focusVolumeIntegral * 0.98
+  );
+}
+
 /**
  * 对实测候选集合执行三目标非支配排序（lifeRisk / focusPeakDepth / deployMinutes），选出展示 Top 3
  */
@@ -464,27 +473,47 @@ export function rankCandidates(
   if (n === 0) return { top: [], all: [] };
 
   const ranks = new Array<number>(n).fill(-1);
-  const unassigned = new Set<number>(evaluated.map((_, idx) => idx));
-  let currentRank = 0;
+  const allIndices = evaluated.map((_, idx) => idx);
+  const feasibleIndices: number[] = [];
+  const infeasibleIndices: number[] = [];
+  for (const idx of allIndices) {
+    if (isFeasibleImprovement(evaluated[idx].evaluation, baseline)) feasibleIndices.push(idx);
+    else infeasibleIndices.push(idx);
+  }
+  const feasibleSet = new Set<number>(feasibleIndices);
 
-  while (unassigned.size > 0) {
-    const front: number[] = [];
-    for (const i of unassigned) {
-      let dominated = false;
-      for (const j of unassigned) {
-        if (i === j) continue;
-        if (dominates(evaluated[j].evaluation, evaluated[i].evaluation)) {
-          dominated = true;
-          break;
+  const assignRanks = (indices: number[], startRank: number): number => {
+    const unassigned = new Set<number>(indices);
+    let currentRank = startRank;
+    while (unassigned.size > 0) {
+      const front: number[] = [];
+      for (const i of unassigned) {
+        let dominated = false;
+        for (const j of unassigned) {
+          if (i === j) continue;
+          if (dominates(evaluated[j].evaluation, evaluated[i].evaluation)) {
+            dominated = true;
+            break;
+          }
         }
+        if (!dominated) front.push(i);
       }
-      if (!dominated) front.push(i);
+      for (const i of front) {
+        ranks[i] = currentRank;
+        unassigned.delete(i);
+      }
+      currentRank += 1;
     }
-    for (const i of front) {
-      ranks[i] = currentRank;
-      unassigned.delete(i);
+    return currentRank;
+  };
+
+  if (feasibleIndices.length > 0) {
+    const nextRank = assignRanks(feasibleIndices, 0);
+    if (infeasibleIndices.length > 0) {
+      assignRanks(infeasibleIndices, Math.max(1, nextRank));
     }
-    currentRank += 1;
+  } else {
+    assignRanks(allIndices, 0);
   }
 
   let minF1 = Infinity;
@@ -538,10 +567,15 @@ export function rankCandidates(
 
     const resourceSummary = `墙${Math.round(evaluation.wallLength)}m · ${evaluation.pumps}泵 · ${evaluation.shelters}避难所`;
     const rationale = `仿真 ${Math.round(evaluation.horizonSec)} s：受困风险 ${baseline.lifeRisk}→${evaluation.lifeRisk}，重点区峰值水深 ${baseline.focusPeakDepth.toFixed(2)}→${evaluation.focusPeakDepth.toFixed(2)} m，部署约 ${Math.round(evaluation.deployMinutes)} 分钟。`;
+    const defaultBadge = feasibleIndices.length > 0 && !feasibleSet.has(idx)
+      ? "未达基准"
+      : ranks[idx] === 0
+        ? "前沿候选"
+        : `Rank ${ranks[idx] + 1}`;
 
     return {
       id: candidate.id,
-      badge: ranks[idx] === 0 ? "前沿候选" : `Rank ${ranks[idx] + 1}`,
+      badge: defaultBadge,
       title: candidate.title,
       subtitle: candidate.subtitle,
       paretoScore,
@@ -561,7 +595,7 @@ export function rankCandidates(
     };
   });
 
-  // 选出 Top 3：A（前沿综合 d 最小）、B（剩余前沿或全体里 focusPeakDepth 最小）、C（剩余里 deployMinutes 最小）
+  // 仅从有效减灾方案（无正收益方案不进入推荐）中挑选 Top 3
   const usedIndices = new Set<number>();
 
   const pickBest = (pool: number[], compare: (a: number, b: number) => number): number => {
@@ -569,20 +603,24 @@ export function rankCandidates(
     return sorted[0];
   };
 
-  const frontIndices = options.map((_, i) => i).filter((i) => options[i].paretoRank === 0);
-  const allIndices = options.map((_, i) => i);
+  const preferredPool = feasibleIndices.length > 0 ? feasibleIndices : allIndices;
+  const frontIndices = preferredPool.filter((i) => ranks[i] === 0);
+  const primaryPool = frontIndices.length > 0 ? frontIndices : preferredPool;
 
-  const idxA = pickBest(frontIndices, (a, b) => distances[a] - distances[b]);
+  const idxA = pickBest(primaryPool, (a, b) => distances[a] - distances[b]);
   usedIndices.add(idxA);
 
-  const remFrontForB = frontIndices.filter((i) => !usedIndices.has(i));
-  const poolB = remFrontForB.length > 0 ? remFrontForB : allIndices.filter((i) => !usedIndices.has(i));
   const top: AiStrategyOption[] = [];
-
   options[idxA].badge = "帕累托最优";
   top.push(options[idxA]);
 
-  if (poolB.length > 0) {
+  const remA = preferredPool.filter((i) => !usedIndices.has(i));
+  const hasLowerDepth = remA.some(
+    (i) => evaluated[i].evaluation.focusPeakDepth < evaluated[idxA].evaluation.focusPeakDepth - 1e-4,
+  );
+  if (remA.length >= 2 || hasLowerDepth) {
+    const remFrontForB = frontIndices.filter((i) => !usedIndices.has(i));
+    const poolB = remFrontForB.length > 0 ? remFrontForB : remA;
     const idxB = pickBest(
       poolB,
       (a, b) =>
@@ -594,16 +632,18 @@ export function rankCandidates(
     top.push(options[idxB]);
   }
 
-  const poolC = allIndices.filter((i) => !usedIndices.has(i));
-  if (poolC.length > 0) {
+  const remB = preferredPool.filter((i) => !usedIndices.has(i));
+  if (remB.length > 0) {
     const idxC = pickBest(
-      poolC,
+      remB,
       (a, b) =>
         evaluated[a].evaluation.deployMinutes - evaluated[b].evaluation.deployMinutes ||
         distances[a] - distances[b],
     );
     usedIndices.add(idxC);
-    options[idxC].badge = "最快部署";
+    options[idxC].badge = evaluated[idxC].evaluation.deployMinutes <= evaluated[idxA].evaluation.deployMinutes
+      ? "最快部署"
+      : "均衡备选";
     top.push(options[idxC]);
   }
 

@@ -81,12 +81,17 @@ export class PlanOptimizerPool {
         };
         worker.onerror = (event) => {
           event.preventDefault();
-          const task = slot.busyTask;
-          slot.busyTask = null;
+          const activeTasks: QueuedTask[] = [];
+          for (const candidateSlot of this.slots) {
+            if (candidateSlot.busyTask) {
+              activeTasks.push(candidateSlot.busyTask);
+              candidateSlot.busyTask = null;
+            }
+          }
           this.teardownWorkers();
           this.workerBroken = true;
-          if (task) {
-            void this.runSequentialFallback(task.job, this.epoch).then(task.resolve, task.reject);
+          for (const activeTask of activeTasks) {
+            void this.runSequentialFallback(activeTask.job, this.epoch).then(activeTask.resolve, activeTask.reject);
           }
           const drained = this.queue.splice(0, this.queue.length);
           for (const queued of drained) {

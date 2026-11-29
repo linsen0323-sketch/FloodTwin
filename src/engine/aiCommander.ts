@@ -177,9 +177,10 @@ export interface AgentCommandHandlers {
   showCrossSection: boolean;
   strategies: AiStrategyOption[] | null;
   allCandidates: AiStrategyOption[] | null;
+  screeningInfo?: { screenedCount: number; elapsedMs: number } | null;
   optimizerStatus: "idle" | "running" | "done" | "error";
   optimizerProgress: { done: number; total: number };
-  onRequestOptimization: (override?: Partial<SimulationParameters>) => Promise<AiStrategyOption[]>;
+  onRequestOptimization: (override?: Partial<SimulationParameters>, scenarioOverride?: ScenarioId) => Promise<AiStrategyOption[]>;
   onSwitchScenario: (id: ScenarioId) => void;
   onUpdateParameters: (patch: Partial<SimulationParameters>) => void;
   onSetStormProfile: (profile: StormProfile) => void;
@@ -478,9 +479,16 @@ export function executeAgentCommand(promptText: string, ctx: AgentCommandHandler
         detail: `${chosen.paretoScore.toFixed(1)}分 · 重点蓄水削减 ${chosen.focusVolumeCutPct}%`,
         durationMs: measureElapsedMs(tOpt),
       });
+      if (ctx.screeningInfo && ctx.screeningInfo.screenedCount > 0) {
+        steps.push({
+          tool: "flood_resunet_int8",
+          detail: `${ctx.screeningInfo.screenedCount} 方案神经粗筛`,
+          durationMs: Math.round(ctx.screeningInfo.elapsedMs),
+        });
+      }
     } else {
       const overrideArg = Object.keys(hydrologyOverride).length ? hydrologyOverride : undefined;
-      void ctx.onRequestOptimization(overrideArg).then((s) => {
+      void ctx.onRequestOptimization(overrideArg, switchTarget ?? undefined).then((s) => {
         if (s.length) {
           const chosen = pickStrategyByIntent(s, text);
           ctx.onApplyPlan(chosen.plan);

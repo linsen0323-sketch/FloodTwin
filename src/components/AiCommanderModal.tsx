@@ -90,10 +90,12 @@ function ParetoFrontierChart({
   const padB = 26;
 
   const maxDeploy = Math.max(20, ...candidates.map((c) => c.deployMinutes));
+  const maxSafety = Math.max(0, ...candidates.map((c) => c.safetyScore));
+  const yMax = Math.min(100, Math.max(25, Math.ceil((maxSafety * 1.25) / 5) * 5));
 
   const points = candidates.map((s) => {
     const xRatio = Math.max(0, Math.min(1, s.deployMinutes / maxDeploy));
-    const yRatio = Math.max(0, Math.min(1, s.safetyScore / 100));
+    const yRatio = Math.max(0, Math.min(1, s.safetyScore / yMax));
     return {
       item: s,
       cx: padL + xRatio * (W - padL - padR),
@@ -101,10 +103,20 @@ function ParetoFrontierChart({
     };
   });
 
-  // 按部署时间排序连出非支配前沿（paretoRank === 0）
+  // 按部署时间排序连出非支配前沿（paretoRank === 0），并对过密标签上下错位
   const frontierSorted = points
     .filter((p) => p.item.paretoRank === 0)
     .sort((a, b) => a.cx - b.cx);
+  const labelYById = new Map<string, number>();
+  let lastLabelPos: { cx: number; cy: number; flip: boolean } | null = null;
+  for (const p of frontierSorted) {
+    let flip = false;
+    if (lastLabelPos && Math.abs(p.cx - lastLabelPos.cx) < 36 && Math.abs(p.cy - lastLabelPos.cy) < 12) {
+      flip = !lastLabelPos.flip;
+    }
+    labelYById.set(p.item.id, flip ? Math.min(H - padB - 6, p.cy + 14) : Math.max(padT - 3, p.cy - 8));
+    lastLabelPos = { cx: p.cx, cy: p.cy, flip };
+  }
   const frontierPath = frontierSorted
     .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.cx.toFixed(1)},${p.cy.toFixed(1)}`)
     .join(" ");
@@ -159,7 +171,7 @@ function ParetoFrontierChart({
               {(isFront || active) && (
                 <text
                   x={p.cx}
-                  y={Math.max(padT - 3, p.cy - 8)}
+                  y={labelYById.get(p.item.id) ?? Math.max(padT - 3, p.cy - 8)}
                   textAnchor="middle"
                   fontSize="8.2"
                   fontWeight={active ? "700" : "600"}
@@ -171,14 +183,17 @@ function ParetoFrontierChart({
                       ? "压峰"
                       : p.item.badge === "最快部署"
                         ? "快封"
-                        : p.item.title.slice(0, 4)}
+                        : p.item.badge === "均衡备选"
+                          ? "备选"
+                          : p.item.title.slice(0, 4)}
                 </text>
               )}
             </g>
           );
         })}
 
-        <text x={padL - 4} y={padT + 4} textAnchor="end" fontSize="8" fill="#607085">100</text>
+        <text x={padL - 4} y={padT + 4} textAnchor="end" fontSize="8" fill="#607085">{yMax}</text>
+        <text x={padL - 4} y={(padT + H - padB) / 2 + 3} textAnchor="end" fontSize="8" fill="#607085">{Math.round(yMax / 2)}</text>
         <text x={padL - 4} y={H - padB + 2} textAnchor="end" fontSize="8" fill="#607085">0</text>
         <text x={4} y={(padT + H - padB) / 2} fontSize="8" fill="#607085" transform={`rotate(-90 10 ${(padT + H - padB) / 2})`} textAnchor="middle">受困削减%</text>
         <text x={W - padR} y={H - 6} textAnchor="end" fontSize="8" fill="#607085">部署时长(min) 0 → {Math.ceil(maxDeploy)}</text>
@@ -456,6 +471,15 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                 </div>
               )}
 
+              {props.screeningInfo && props.screeningInfo.screenedCount > 0 && (
+                <div className="ai-surrogate-strip" role="status">
+                  <Zap size={12} />
+                  <span>
+                    INT8 神经代理粗筛 <strong>{props.screeningInfo.screenedCount}</strong> 组参数化防线（{props.screeningInfo.elapsedMs.toFixed(0)} ms）→ 2D 浅水精算复核
+                  </span>
+                </div>
+              )}
+
               {chartCandidates.length > 0 && (
                 <ParetoFrontierChart
                   candidates={chartCandidates}
@@ -496,6 +520,7 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                       <div className="ai-strategy-top">
                         <span className="ai-badge">{item.badge}</span>
                         <span className="ai-preview-hint"><Eye size={11} />预演</span>
+                        <span className="ai-compute-ms">{item.evaluation.computeMs.toFixed(0)} ms</span>
                         <span className="ai-score">评分 <strong>{item.paretoScore.toFixed(1)}</strong></span>
                       </div>
                       <h3>{item.title}</h3>
@@ -517,12 +542,11 @@ export default function AiCommanderModal(props: AiCommanderModalProps) {
                       </div>
 
                       <div className="ai-metrics-row">
-                        <span>重点区蓄水 <strong>{cutLabel}</strong></span>
-                        <span>受困 <strong>{item.expectedTrappedDrop}</strong></span>
-                        <span>控深 <strong>{item.expectedDepthDrop}</strong></span>
+                        <span>重点区蓄水 <strong className={item.focusVolumeCutPct < 0 ? "metric-warn" : ""}>{cutLabel}</strong></span>
+                        <span>受困 <strong className={item.expectedTrappedDrop.startsWith("↑") ? "metric-warn" : ""}>{item.expectedTrappedDrop}</strong></span>
+                        <span>控深 <strong className={item.expectedDepthDrop.startsWith("↑") ? "metric-warn" : ""}>{item.expectedDepthDrop}</strong></span>
                         <span>≈<strong>{Math.round(item.deployMinutes)} min</strong></span>
                         <span><em>{item.resourceSummary}</em></span>
-                        <span><small>{item.evaluation.computeMs.toFixed(0)} ms</small></span>
                       </div>
                       <div className="ai-card-actions">
                         <button

@@ -1724,45 +1724,173 @@ export function createSceneInfrastructure(scene: SceneDefinition): {
   const { width, height, cellSize } = scene.grid;
 
   const sampleTerrain = (x: number, z: number) => {
-    const col = Math.max(0, Math.min(width - 1, Math.round(x / cellSize + (width - 1) / 2)));
-    const row = Math.max(0, Math.min(height - 1, Math.round(z / cellSize + (height - 1) / 2)));
-    return scene.terrain[row * width + col];
+    const gx = Math.max(0, Math.min(width - 1.0001, x / cellSize + (width - 1) / 2));
+    const gz = Math.max(0, Math.min(height - 1.0001, z / cellSize + (height - 1) / 2));
+    const col0 = Math.floor(gx);
+    const row0 = Math.floor(gz);
+    const col1 = Math.min(width - 1, col0 + 1);
+    const row1 = Math.min(height - 1, row0 + 1);
+    const fx = gx - col0;
+    const fz = gz - row0;
+    const h00 = scene.terrain[row0 * width + col0];
+    const h10 = scene.terrain[row0 * width + col1];
+    const h01 = scene.terrain[row1 * width + col0];
+    const h11 = scene.terrain[row1 * width + col1];
+    return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
   };
 
   const concreteMat = new THREE.MeshStandardMaterial({ color: "#DCE2E8", roughness: 0.72, metalness: 0.08 });
   const deckMat = new THREE.MeshStandardMaterial({ color: "#4D5662", roughness: 0.78, metalness: 0.05 });
   const railMat = new THREE.MeshStandardMaterial({ color: "#F1F5F9", roughness: 0.42, metalness: 0.35 });
+  const stripeMat = new THREE.MeshBasicMaterial({ color: "#E2E8F0" });
 
-  const addBridge = (cx: number, cz: number, spanW: number, spanD: number, rotY = 0) => {
+  const addBridge = (
+    cx: number,
+    cz: number,
+    spanW: number,
+    spanD: number,
+    rotY = 0,
+    archRise = 0.2,
+    pierFractions: number[] = [0.22, 0.78],
+  ) => {
     const bridge = new THREE.Group();
     const cosR = Math.cos(rotY);
     const sinR = Math.sin(rotY);
-    const endOff = spanW * 0.55;
-    const elevA = sampleTerrain(cx - cosR * endOff, cz + sinR * endOff);
-    const elevB = sampleTerrain(cx + cosR * endOff, cz - sinR * endOff);
-    const baseElev = Math.max(elevA, elevB, sampleTerrain(cx, cz) + 0.65) + 0.12;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.34, spanD), deckMat);
-    deck.position.y = baseElev;
+    const toWorld = (u: number, v = 0) => ({
+      x: cx + u * cosR + v * sinR,
+      z: cz - u * sinR + v * cosR,
+    });
+
+    const pA = toWorld(-spanW * 0.5, 0);
+    const pB = toWorld(spanW * 0.5, 0);
+    const elevA = sampleTerrain(pA.x, pA.z);
+    const elevB = sampleTerrain(pB.x, pB.z);
+
+    const deckY = (t: number) => elevA * (1 - t) + elevB * t + 0.03 + archRise * Math.sin(Math.PI * t);
+    const deckThick = (t: number) => 0.06 + 0.30 * Math.sin(Math.PI * t);
+
+    // 1. 连续平顺贴合路面的微拱桥面板几何体（两端零落差平接）
+    const segs = 14;
+    const halfD = spanD * 0.5;
+    const deckVerts: number[] = [];
+    const pushTri = (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => {
+      deckVerts.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    };
+
+    for (let i = 0; i < segs; i += 1) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const u0 = (t0 - 0.5) * spanW;
+      const u1 = (t1 - 0.5) * spanW;
+      const top0 = deckY(t0);
+      const top1 = deckY(t1);
+      const bot0 = top0 - deckThick(t0);
+      const bot1 = top1 - deckThick(t1);
+
+      // 顶面 (+Y)
+      pushTri([u0, top0, -halfD], [u0, top0, halfD], [u1, top1, halfD]);
+      pushTri([u0, top0, -halfD], [u1, top1, halfD], [u1, top1, -halfD]);
+      // 底面 (-Y)
+      pushTri([u0, bot0, -halfD], [u1, bot1, halfD], [u0, bot0, halfD]);
+      pushTri([u0, bot0, -halfD], [u1, bot1, -halfD], [u1, bot1, halfD]);
+      // 前侧腹板 (+Z)
+      pushTri([u0, bot0, halfD], [u1, bot1, halfD], [u1, top1, halfD]);
+      pushTri([u0, bot0, halfD], [u1, top1, halfD], [u0, top0, halfD]);
+      // 后侧腹板 (-Z)
+      pushTri([u0, bot0, -halfD], [u0, top0, -halfD], [u1, top1, -halfD]);
+      pushTri([u0, bot0, -halfD], [u1, top1, -halfD], [u1, bot1, -halfD]);
+    }
+    const deckGeo = new THREE.BufferGeometry();
+    deckGeo.setAttribute("position", new THREE.Float32BufferAttribute(deckVerts, 3));
+    deckGeo.computeVertexNormals();
+    const deck = new THREE.Mesh(deckGeo, deckMat);
     deck.castShadow = true;
     deck.receiveShadow = true;
     bridge.add(deck);
 
-    const curbA = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.42, 0.22), concreteMat);
-    curbA.position.set(0, baseElev + 0.14, spanD * 0.5 - 0.12);
-    const curbB = curbA.clone();
-    curbB.position.z = -spanD * 0.5 + 0.12;
-    bridge.add(curbA, curbB);
+    // 2. 顺桥拱坡度贴合的白色虚线中心标线
+    for (const dt of [0.16, 0.38, 0.62, 0.84]) {
+      const dashLen = spanW * 0.11;
+      const uC = (dt - 0.5) * spanW;
+      const y0 = deckY(Math.max(0, dt - 0.04));
+      const y1 = deckY(Math.min(1, dt + 0.04));
+      const slopeAngle = Math.atan2(y1 - y0, spanW * 0.08);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(dashLen, 0.02, 0.14), stripeMat);
+      dash.position.set(uC, deckY(dt) + 0.014, 0);
+      dash.rotation.z = slopeAngle;
+      bridge.add(dash);
+    }
 
-    const railA = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.14, 0.10), railMat);
-    railA.position.set(0, baseElev + 0.62, spanD * 0.5 - 0.12);
-    const railB = railA.clone();
-    railB.position.z = -spanD * 0.5 + 0.12;
-    bridge.add(railA, railB);
+    // 3. 两侧连续混凝土防撞路缘石 + 通透栏杆立柱与扶手
+    const curbZ = halfD - 0.14;
+    const curbGeo = new THREE.BufferGeometry();
+    const curbVerts: number[] = [];
+    const curbHalfW = 0.11;
+    for (const sideZ of [-curbZ, curbZ]) {
+      for (let i = 0; i < segs; i += 1) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        const u0 = (t0 - 0.5) * spanW;
+        const u1 = (t1 - 0.5) * spanW;
+        const b0 = deckY(t0) - 0.02;
+        const b1 = deckY(t1) - 0.02;
+        const c0 = deckY(t0) + 0.18 * Math.min(1, Math.sin(Math.PI * t0) * 3.5);
+        const c1 = deckY(t1) + 0.18 * Math.min(1, Math.sin(Math.PI * t1) * 3.5);
+        const zL = sideZ - curbHalfW;
+        const zR = sideZ + curbHalfW;
+        curbVerts.push(u0, c0, zL, u0, c0, zR, u1, c1, zR, u0, c0, zL, u1, c1, zR, u1, c1, zL);
+        curbVerts.push(u0, b0, zR, u1, b1, zR, u1, c1, zR, u0, b0, zR, u1, c1, zR, u0, c0, zR);
+        curbVerts.push(u0, b0, zL, u0, c0, zL, u1, c1, zL, u0, b0, zL, u1, c1, zL, u1, b1, zL);
+      }
+    }
+    curbGeo.setAttribute("position", new THREE.Float32BufferAttribute(curbVerts, 3));
+    curbGeo.computeVertexNormals();
+    const curbs = new THREE.Mesh(curbGeo, concreteMat);
+    curbs.castShadow = true;
+    curbs.receiveShadow = true;
+    bridge.add(curbs);
 
-    for (let px = -spanW * 0.42; px <= spanW * 0.42 + 0.01; px += spanW * 0.28) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.6, spanD * 0.88), concreteMat);
-      pier.position.set(px, baseElev - 1.35, 0);
-      bridge.add(pier);
+    const railPosts = 6;
+    const postGeo = new THREE.BoxGeometry(0.10, 0.56, 0.10);
+    for (const sideZ of [-curbZ, curbZ]) {
+      for (let k = 0; k < railPosts; k += 1) {
+        const t = 0.05 + (k / (railPosts - 1)) * 0.90;
+        const u = (t - 0.5) * spanW;
+        const post = new THREE.Mesh(postGeo, railMat);
+        post.position.set(u, deckY(t) + 0.34, sideZ);
+        post.castShadow = true;
+        bridge.add(post);
+      }
+      for (let k = 0; k < railPosts - 1; k += 1) {
+        const tA = 0.05 + (k / (railPosts - 1)) * 0.90;
+        const tB = 0.05 + ((k + 1) / (railPosts - 1)) * 0.90;
+        const uA = (tA - 0.5) * spanW;
+        const uB = (tB - 0.5) * spanW;
+        const yA = deckY(tA) + 0.60;
+        const yB = deckY(tB) + 0.60;
+        const segLen = Math.hypot(uB - uA, yB - yA);
+        const railSeg = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.04, 0.08, 0.09), railMat);
+        railSeg.position.set((uA + uB) * 0.5, (yA + yB) * 0.5, sideZ);
+        railSeg.rotation.z = Math.atan2(yB - yA, uB - uA);
+        bridge.add(railSeg);
+      }
+    }
+
+    // 4. 纤细双圆柱桥墩（不遮挡下方泄洪河道/主沟视线与流向）
+    for (const tPier of pierFractions) {
+      const u = (tPier - 0.5) * spanW;
+      const soffitY = deckY(tPier) - deckThick(tPier) + 0.06;
+      for (const sideZ of [-halfD * 0.72, halfD * 0.72]) {
+        const wp = toWorld(u, sideZ);
+        const groundY = sampleTerrain(wp.x, wp.z) - 0.55;
+        const pierH = soffitY - groundY;
+        if (pierH <= 0.25) continue;
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, pierH, 10), concreteMat);
+        pier.position.set(u, groundY + pierH * 0.5, sideZ);
+        pier.castShadow = true;
+        pier.receiveShadow = true;
+        bridge.add(pier);
+      }
     }
 
     bridge.position.set(cx, 0, cz);
@@ -1772,27 +1900,36 @@ export function createSceneInfrastructure(scene: SceneDefinition): {
 
   if (scene.id === "old-town-care-home") {
     // 南侧排水主沟两座南北向车行跨渠桥 + 主沟沿岸安全护栏
-    addBridge(-29, 40, 5.8, 7.6, Math.PI / 2);
-    addBridge(23, 40, 5.8, 7.6, Math.PI / 2);
+    addBridge(-29, 40, 8.8, 5.6, Math.PI / 2, 0.16, [0.16, 0.84]);
+    addBridge(23, 40, 8.8, 5.6, Math.PI / 2, 0.16, [0.16, 0.84]);
 
     for (let gx = -46; gx <= 46; gx += 6) {
-      if (Math.abs(gx + 29) < 4 || Math.abs(gx - 23) < 4) continue;
+      if (Math.abs(gx + 29) < 4.8 || Math.abs(gx - 23) < 4.8) continue;
       const post = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 0.16), railMat);
       post.position.set(gx, sampleTerrain(gx, 36.8) + 0.24, 36.8);
       group.add(post);
     }
   } else if (scene.id === "underpass-metro") {
-    // 跨深槽立交龙门架信号板 + 防倒灌警示灯带
+    // 跨深槽立交龙门架信号板（立柱分别独立接地贴合左右坡道高程）
     const gantry = new THREE.Group();
-    const gy = sampleTerrain(0, 8) + 0.4;
-    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 5.8, 10), railMat);
-    legL.position.set(0, gy + 2.9, -1.5);
-    const legR = legL.clone();
-    legR.position.z = 16.5;
-    const span = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 18.8), concreteMat);
-    span.position.set(0, gy + 5.7, 7.5);
+    const legLElev = sampleTerrain(-14, -1.5);
+    const legRElev = sampleTerrain(-14, 16.5);
+    const spanY = Math.max(legLElev, legRElev) + 3.8;
+
+    const legLBase = legLElev - 0.5;
+    const legLH = spanY + 0.1 - legLBase;
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, legLH, 10), railMat);
+    legL.position.set(0, legLBase + legLH * 0.5, -1.5);
+
+    const legRBase = legRElev - 0.5;
+    const legRH = spanY + 0.1 - legRBase;
+    const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, legRH, 10), railMat);
+    legR.position.set(0, legRBase + legRH * 0.5, 16.5);
+
+    const span = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 18.8), concreteMat);
+    span.position.set(0, spanY, 7.5);
     const signBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 1.35, 7.6),
+      new THREE.BoxGeometry(0.22, 1.30, 7.4),
       new THREE.MeshStandardMaterial({
         color: "#0F172A",
         emissive: new THREE.Color("#F59E0B"),
@@ -1800,16 +1937,16 @@ export function createSceneInfrastructure(scene: SceneDefinition): {
         roughness: 0.35,
       }),
     );
-    signBoard.position.set(0.32, gy + 5.6, 7.5);
+    signBoard.position.set(0.32, spanY - 0.08, 7.5);
     gantry.add(legL, legR, span, signBoard);
     gantry.position.set(-14, 0, 0);
     group.add(gantry);
   } else if (scene.id === "mountain-campus") {
-    // 跨越校园泄洪溪谷的两座横向人行/车行桥梁
+    // 跨越校园泄洪溪谷的两座全跨车行/人行微拱桥梁（两岸高地平顺落地）
     const creekXNorth = Math.sin(-17 * 0.055) * 6 + Math.sin(-17 * 0.02) * 4;
     const creekXSouth = Math.sin(16 * 0.055) * 6 + Math.sin(16 * 0.02) * 4;
-    addBridge(creekXNorth, -17, 15.5, 4.8, 0);
-    addBridge(creekXSouth, 16, 15.5, 4.8, 0);
+    addBridge(creekXNorth, -17, 25.0, 4.8, 0, 0.26, [0.28, 0.72]);
+    addBridge(creekXSouth, 16, 25.0, 4.8, 0, 0.26, [0.28, 0.72]);
   }
 
   // 路面微缩车辆编队（放置于外围干道，支持涉水自动双闪告警）

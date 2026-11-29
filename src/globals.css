@@ -1091,6 +1091,51 @@ input[type="range"] {
   font-weight: 450;
 }
 
+.surrogate-preview-card {
+  padding: 7px 9px;
+  border: 1px solid rgba(10, 102, 230, 0.20);
+  border-radius: 12px;
+  background: rgba(235, 244, 255, 0.56);
+}
+
+.surrogate-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--cobalt);
+  font-size: 11px;
+  font-weight: 640;
+}
+
+.surrogate-preview-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.surrogate-preview-head em {
+  color: var(--ink-muted);
+  font-family: "SF Mono", ui-monospace, Consolas, monospace;
+  font-style: normal;
+  font-size: 10.5px;
+}
+
+.surrogate-preview-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+
+.surrogate-preview-metrics strong {
+  color: var(--ink);
+  font-weight: 660;
+}
+
 .engineering-actions {
   display: flex;
   gap: 8px;
@@ -1116,8 +1161,13 @@ input[type="range"] {
   color: #FFFFFF;
 }
 
-.engineering-actions button:first-child:hover {
+.engineering-actions button:first-child:hover:not(:disabled) {
   filter: brightness(1.06);
+}
+
+.engineering-actions button:first-child:disabled {
+  cursor: progress;
+  opacity: 0.78;
 }
 
 .engineering-actions button:last-child {
@@ -2065,6 +2115,24 @@ input[type="range"] {
   background: var(--vermilion);
 }
 
+.surrogate-bench-bar-fp32 {
+  background: #64748B;
+}
+
+.surrogate-bench-bar-int8 {
+  background: var(--green);
+}
+
+.surrogate-bench-summary {
+  background: rgba(236, 252, 245, 0.88);
+  color: #0F5E42;
+  line-height: 1.45;
+}
+
+.surrogate-bench-summary span {
+  font-size: 11px;
+}
+
 .benchmark-row small {
   display: block;
   margin-top: 4px;
@@ -2619,9 +2687,9 @@ input[type="range"] {
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--site-radius);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.30) 0%, rgba(244, 250, 255, 0.20) 100%);
-  backdrop-filter: var(--glass-blur-elevated);
-  -webkit-backdrop-filter: var(--glass-blur-elevated);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.74) 0%, rgba(244, 250, 255, 0.64) 100%);
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
   pointer-events: auto;
 }
 
@@ -2725,7 +2793,7 @@ input[type="range"] {
   padding: 7px 11px;
   border: 1px solid rgba(10, 102, 230, 0.16);
   border-radius: 12px;
-  background: rgba(235, 244, 255, 0.24);
+  background: rgba(235, 244, 255, 0.54);
   color: var(--ink-secondary);
   font-size: 11px;
 }
@@ -2740,6 +2808,23 @@ input[type="range"] {
   color: var(--red);
 }
 
+.ai-surrogate-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(20, 128, 90, 0.24);
+  border-radius: 10px;
+  background: rgba(236, 252, 245, 0.72);
+  color: var(--green);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.ai-surrogate-strip strong {
+  font-weight: 700;
+}
+
 .ai-strategy-list {
   display: flex;
   flex-direction: column;
@@ -2750,14 +2835,14 @@ input[type="range"] {
   padding: 11px 13px;
   border: 1px solid rgba(255, 255, 255, 0.82);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.58);
   box-shadow: 0 4px 14px -6px rgba(15, 30, 52, 0.10);
   transition: border-color 160ms ease, background 160ms ease;
 }
 
 .ai-strategy-card.is-applied {
   border-color: rgba(20, 128, 90, 0.45);
-  background: rgba(236, 252, 245, 0.36);
+  background: rgba(236, 252, 245, 0.72);
 }
 
 .ai-strategy-top {
@@ -2765,6 +2850,12 @@ input[type="range"] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.ai-compute-ms {
+  color: var(--ink-muted);
+  font-family: "SF Mono", ui-monospace, Consolas, monospace;
+  font-size: 10px;
 }
 
 .ai-badge {
@@ -2804,7 +2895,7 @@ input[type="range"] {
 .ai-metrics-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
   margin-top: 8px;
   padding-top: 7px;
   border-top: 1px dashed var(--line);
@@ -2815,6 +2906,10 @@ input[type="range"] {
 .ai-metrics-row strong {
   color: var(--green);
   font-weight: 680;
+}
+
+.ai-metrics-row strong.metric-warn {
+  color: var(--red);
 }
 
 .ai-metrics-row em {
@@ -2896,7 +2991,7 @@ input[type="range"] {
 
 .ai-msg.assistant {
   border: 1px solid rgba(255, 255, 255, 0.84);
-  background: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.68);
   color: var(--ink);
 }
 
@@ -3292,7 +3387,7 @@ input[type="range"] {
   padding: 9px 11px 6px;
   border: 1px solid rgba(10, 102, 230, 0.14);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.54);
   transition: opacity 180ms ease;
 }
 

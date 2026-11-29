@@ -8,6 +8,7 @@ import {
   Cpu,
   Gauge,
   Layers3,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
@@ -18,6 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getEngineeringSummary } from "../engine/engineeringTools";
+import type { SurrogateInterventionPreview } from "../engine/floodSurrogate";
 import type {
   ComputeBackend,
   EngineeringState,
@@ -61,6 +63,9 @@ interface ControlHUDProps {
   fps: number;
   stepMs: number;
   vulnerableLabel: string;
+  optimizing?: boolean;
+  optimizerProgress?: { done: number; total: number };
+  surrogatePreview?: SurrogateInterventionPreview | null;
 }
 
 type ControlTab = "water" | "defense" | "engine";
@@ -98,6 +103,9 @@ export default function ControlHUD({
   fps,
   stepMs,
   vulnerableLabel,
+  optimizing = false,
+  optimizerProgress,
+  surrogatePreview = null,
 }: ControlHUDProps) {
   const [activeTab, setActiveTab] = useState<ControlTab>("water");
   const drainagePercent = Math.round(parameters.drainageEfficiency * 100);
@@ -309,9 +317,35 @@ export default function ControlHUD({
                 <div><span>泵站</span><strong>{engineeringSummary.pumps}<small> 座</small></strong></div>
                 <div><span>避难所</span><strong>{engineeringSummary.temporaryShelters}<small> 处</small></strong></div>
               </section>
+              {surrogatePreview && (
+                <div className="surrogate-preview-card" role="status">
+                  <div className="surrogate-preview-head">
+                    <span><Zap size={12} />INT8 神经瞬时预演</span>
+                    <em>{surrogatePreview.elapsedMs.toFixed(1)} ms</em>
+                  </div>
+                  <div className="surrogate-preview-metrics">
+                    <span>
+                      重点峰值{" "}
+                      <strong>
+                        {surrogatePreview.baselineFocusPeakM.toFixed(2)}→{surrogatePreview.engineeredFocusPeakM.toFixed(2)}m
+                      </strong>{" "}
+                      ({surrogatePreview.focusDepthDropCm >= 0 ? "↓" : "↑"}
+                      {Math.abs(surrogatePreview.focusDepthDropCm).toFixed(1)}cm)
+                    </span>
+                    <span>
+                      蓄水{" "}
+                      <strong>
+                        {surrogatePreview.focusVolumeCutPct >= 0 ? "↓" : "↑"}
+                        {Math.abs(surrogatePreview.focusVolumeCutPct).toFixed(0)}%
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              )}
               <div className="engineering-actions">
-                <motion.button id="apply-recommended" type="button" onClick={onApplyRecommended} whileTap={{ scale: 0.98 }}>
-                  <Sparkles size={14} />一键布防
+                <motion.button id="apply-recommended" type="button" onClick={onApplyRecommended} disabled={optimizing} whileTap={{ scale: 0.98 }}>
+                  {optimizing ? <Loader2 size={14} className="benchmark-spinner" /> : <Sparkles size={14} />}
+                  {optimizing ? `寻优中 ${optimizerProgress?.done ?? 0}/${optimizerProgress?.total ?? 8}` : "一键布防"}
                 </motion.button>
                 <motion.button id="clear-engineering" type="button" onClick={onClearEngineering} whileTap={{ scale: 0.96 }}>
                   <Trash2 size={14} />清空

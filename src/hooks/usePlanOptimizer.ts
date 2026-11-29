@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { screenParametricCandidatesWithInt8 } from "../engine/floodSurrogate";
 import {
   DEFAULT_OPTIMIZATION_HORIZON_SEC,
   buildCandidatePlans,
@@ -28,7 +29,11 @@ export function optimizerCacheKey(
     profile === "chicago-peak"
       ? "chicago"
       : String(Math.round(parameters.rainIntensityMmH / 5) * 5);
-  return `${scenarioId}|${profile}|${rainPart}|${parameters.runoffMultiplier.toFixed(1)}|${parameters.drainageEfficiency.toFixed(2)}|${parameters.manningN.toFixed(3)}`;
+  const runoffPart =
+    profile === "chicago-peak"
+      ? "chicago"
+      : parameters.runoffMultiplier.toFixed(1);
+  return `${scenarioId}|${profile}|${rainPart}|${runoffPart}|${parameters.drainageEfficiency.toFixed(2)}|${parameters.manningN.toFixed(3)}`;
 }
 
 export function usePlanOptimizer(
@@ -43,10 +48,20 @@ export function usePlanOptimizer(
 
   const [strategies, setStrategies] = useState<AiStrategyOption[] | null>(null);
   const [all, setAll] = useState<AiStrategyOption[] | null>(null);
+  const [screeningInfo, setScreeningInfo] = useState<{ screenedCount: number; elapsedMs: number } | null>(null);
   const [status, setStatus] = useState<OptimizerStatus>("idle");
-  const [progress, setProgress] = useState<OptimizerProgress>({ done: 0, total: 8 });
+  const [progress, setProgress] = useState<OptimizerProgress>({ done: 0, total: 9 });
 
-  const cacheRef = useRef(new Map<string, { top: AiStrategyOption[]; all: AiStrategyOption[] }>());
+  const cacheRef = useRef(
+    new Map<
+      string,
+      {
+        top: AiStrategyOption[];
+        all: AiStrategyOption[];
+        screening: { screenedCount: number; elapsedMs: number } | null;
+      }
+    >(),
+  );
   const versionRef = useRef(0);
   const inFlightRef = useRef<{ key: string; version: number; promise: Promise<AiStrategyOption[]> } | null>(null);
   const mountedRef = useRef(true);
@@ -64,28 +79,40 @@ export function usePlanOptimizer(
   }, []);
 
   useEffect(() => {
+    const cached = cacheRef.current.get(cacheKey);
+    if (cached) {
+      versionRef.current += 1;
+      inFlightRef.current = null;
+      sharedOptimizerPool.cancelAll();
+      setStrategies(cached.top);
+      setAll(cached.all);
+      setScreeningInfo(cached.screening);
+      setStatus("done");
+      setProgress({ done: 1 + cached.all.length, total: 1 + cached.all.length });
+      return;
+    }
+    if (inFlightRef.current?.key.startsWith(`${scenarioId}|`)) {
+      setStrategies(null);
+      setAll(null);
+      setScreeningInfo(null);
+      setStatus("running");
+      return;
+    }
     versionRef.current += 1;
     inFlightRef.current = null;
     sharedOptimizerPool.cancelAll();
-    const cached = cacheRef.current.get(cacheKey);
-    if (cached) {
-      setStrategies(cached.top);
-      setAll(cached.all);
-      setStatus("done");
-      setProgress({ done: 8, total: 8 });
-    } else {
-      setStrategies(null);
-      setAll(null);
-      setStatus("idle");
-      setProgress({ done: 0, total: 8 });
-    }
+    setStrategies(null);
+    setAll(null);
+    setScreeningInfo(null);
+    setStatus("idle");
+    setProgress({ done: 0, total: 9 });
   }, [scenarioId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = useCallback(
-    (override?: Partial<SimulationParameters>): Promise<AiStrategyOption[]> => {
+    (override?: Partial<SimulationParameters>, scenarioOverride?: ScenarioId): Promise<AiStrategyOption[]> => {
       const current = latestRef.current;
       const effParams = override ? { ...current.parameters, ...override } : current.parameters;
-      const targetScenario = current.scenarioId;
+      const targetScenario = scenarioOverride ?? current.scenarioId;
       const targetProfile = override?.rainIntensityMmH !== undefined && current.stormProfile === "chicago-peak"
         ? "constant"
         : current.stormProfile;
@@ -96,8 +123,9 @@ export function usePlanOptimizer(
         if (mountedRef.current) {
           setStrategies(cached.top);
           setAll(cached.all);
+          setScreeningInfo(cached.screening);
           setStatus("done");
-          setProgress({ done: 8, total: 8 });
+          setProgress({ done: 1 + cached.all.length, total: 1 + cached.all.length });
         }
         return Promise.resolve(cached.top);
       }
@@ -111,7 +139,8 @@ export function usePlanOptimizer(
 
       if (mountedRef.current) {
         setStatus("running");
-        setProgress({ done: 0, total: 8 });
+        setScreeningInfo(null);
+        setProgress({ done: 0, total: 9 });
       }
 
       const promise = (async () => {
@@ -127,7 +156,7 @@ export function usePlanOptimizer(
           if (!mountedRef.current || runVersion !== versionRef.current) {
             throw new OptimizationCancelledError();
           }
-          setProgress({ done: 1, total: 8 });
+          setProgress({ done: 1, total: 9 });
 
           const probe = baseline.probe ?? {
             focusPeak: { x: 0, z: -14 },
@@ -135,7 +164,27 @@ export function usePlanOptimizer(
             breach: { x: 0, z: -30 },
             breachFlow: { x: 0, z: 1 },
           };
-          const candidates = buildCandidatePlans(targetScenario, probe);
+
+          const screeningRes = await screenParametricCandidatesWithInt8(
+            targetScenario,
+            probe,
+            effParams,
+            targetProfile,
+            24,
+          );
+          if (!mountedRef.current || runVersion !== versionRef.current) {
+            throw new OptimizationCancelledError();
+          }
+          const nextScreening =
+            screeningRes.screenedCount > 0
+              ? { screenedCount: screeningRes.screenedCount, elapsedMs: screeningRes.elapsedMs }
+              : null;
+          setScreeningInfo(nextScreening);
+
+          const baseCandidates = buildCandidatePlans(targetScenario, probe).filter(
+            (c) => c.id !== "gen-shelter-only",
+          );
+          const candidates = [...baseCandidates, ...screeningRes.topCandidates];
           let completed = 1;
           if (mountedRef.current && runVersion === versionRef.current) {
             setProgress({ done: 1, total: 1 + candidates.length });
@@ -164,9 +213,10 @@ export function usePlanOptimizer(
           }
 
           const ranked = rankCandidates(baseline, evaluated);
-          cacheRef.current.set(key, ranked);
+          cacheRef.current.set(key, { top: ranked.top, all: ranked.all, screening: nextScreening });
           setStrategies(ranked.top);
           setAll(ranked.all);
+          setScreeningInfo(nextScreening);
           setStatus("done");
           setProgress({ done: 1 + candidates.length, total: 1 + candidates.length });
           return ranked.top;
@@ -194,6 +244,7 @@ export function usePlanOptimizer(
   return {
     strategies,
     all,
+    screeningInfo,
     status,
     progress,
     cacheKey,

@@ -1,0 +1,22 @@
+{
+  "best_epoch": 63,
+  "param_count": 2335618,
+  "base_ch": 32,
+  "train_elapsed_sec": 978.3,
+  "val_metrics": {
+    "depth_mae_cm": 0.3337,
+    "focus_mae_cm": 0.78,
+    "depth_rmse_cm": 1.0268,
+    "flux_mae_m2s": 0.0536,
+    "iou_15cm": 0.9856,
+    "iou_40cm": 0.9578
+  },
+  "test_metrics": {
+    "depth_mae_cm": 0.333,
+    "focus_mae_cm": 0.8015,
+    "depth_rmse_cm": 0.9893,
+    "flux_mae_m2s": 0.0542,
+    "iou_15cm": 0.9849,
+    "iou_40cm": 0.9572
+  }
+}

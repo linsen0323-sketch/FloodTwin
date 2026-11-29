@@ -1,0 +1,132 @@
+{
+  "testSamples": 360,
+  "openGridCells": 5344068,
+  "fp32": {
+    "depth_mae_cm": 0.3329,
+    "focus_mae_cm": 0.8013,
+    "depth_rmse_cm": 0.989,
+    "r2": 0.99512,
+    "p90_err_cm": 0.6179,
+    "p95_err_cm": 0.9904,
+    "p99_err_cm": 3.0287,
+    "flux_mae_m2s": 0.05419,
+    "ious": {
+      "iou_05cm": 0.9631,
+      "iou_15cm": 0.9849,
+      "iou_25cm": 0.9647,
+      "iou_40cm": 0.9571,
+      "iou_60cm": 0.9326
+    },
+    "mAP_hazard_6cls": 0.9964,
+    "peak_f1": 0.9822,
+    "peak_f1_conf": 0.5,
+    "classes": [
+      {
+        "label": "pond_05cm (h ≥ 0.05 m)",
+        "ap": 0.9973,
+        "peak_f1": 0.9812,
+        "peak_conf": 0.5,
+        "positive_pixels": 584610
+      },
+      {
+        "label": "elderly_15cm (h ≥ 0.15 m)",
+        "ap": 0.9983,
+        "peak_f1": 0.9925,
+        "peak_conf": 0.498,
+        "positive_pixels": 415113
+      },
+      {
+        "label": "wading_25cm (h ≥ 0.25 m)",
+        "ap": 0.9964,
+        "peak_f1": 0.9822,
+        "peak_conf": 0.498,
+        "positive_pixels": 286921
+      },
+      {
+        "label": "danger_40cm (h ≥ 0.40 m)",
+        "ap": 0.9962,
+        "peak_f1": 0.9794,
+        "peak_conf": 0.503,
+        "positive_pixels": 180099
+      },
+      {
+        "label": "deep_60cm (h ≥ 0.60 m)",
+        "ap": 0.9915,
+        "peak_f1": 0.9651,
+        "peak_conf": 0.5,
+        "positive_pixels": 95617
+      },
+      {
+        "label": "focus_15cm (重点区 h ≥ 0.15 m)",
+        "ap": 0.999,
+        "peak_f1": 0.9942,
+        "peak_conf": 0.496,
+        "positive_pixels": 162987
+      }
+    ]
+  },
+  "int8": {
+    "depth_mae_cm": 1.1766,
+    "focus_mae_cm": 1.3929,
+    "depth_rmse_cm": 1.8641,
+    "r2": 0.98265,
+    "p90_err_cm": 2.9611,
+    "p95_err_cm": 3.6901,
+    "p99_err_cm": 5.0563,
+    "flux_mae_m2s": 0.05419,
+    "ious": {
+      "iou_05cm": 0.8542,
+      "iou_15cm": 0.964,
+      "iou_25cm": 0.9433,
+      "iou_40cm": 0.9445,
+      "iou_60cm": 0.9099
+    },
+    "mAP_hazard_6cls": 0.9897,
+    "peak_f1": 0.9641,
+    "peak_f1_conf": 0.5,
+    "classes": [
+      {
+        "label": "pond_05cm (h ≥ 0.05 m)",
+        "ap": 0.9646,
+        "peak_f1": 0.9397,
+        "peak_conf": 0.529,
+        "positive_pixels": 584610
+      },
+      {
+        "label": "elderly_15cm (h ≥ 0.15 m)",
+        "ap": 0.9966,
+        "peak_f1": 0.9817,
+        "peak_conf": 0.49,
+        "positive_pixels": 415113
+      },
+      {
+        "label": "wading_25cm (h ≥ 0.25 m)",
+        "ap": 0.9946,
+        "peak_f1": 0.9712,
+        "peak_conf": 0.49,
+        "positive_pixels": 286921
+      },
+      {
+        "label": "danger_40cm (h ≥ 0.40 m)",
+        "ap": 0.9951,
+        "peak_f1": 0.9719,
+        "peak_conf": 0.505,
+        "positive_pixels": 180099
+      },
+      {
+        "label": "deep_60cm (h ≥ 0.60 m)",
+        "ap": 0.9886,
+        "peak_f1": 0.9528,
+        "peak_conf": 0.5,
+        "positive_pixels": 95617
+      },
+      {
+        "label": "focus_15cm (重点区 h ≥ 0.15 m)",
+        "ap": 0.9984,
+        "peak_f1": 0.9867,
+        "peak_conf": 0.49,
+        "positive_pixels": 162987
+      }
+    ]
+  }
+}

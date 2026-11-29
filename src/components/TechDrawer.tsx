@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Activity, Check, Cpu, Layers3, Loader2, Play, ScanLine, ShieldCheck, Sigma, X, Zap } from "lucide-react";
+import { runSurrogatePrecisionBenchmark, type SurrogatePrecisionBenchmark } from "../engine/floodSurrogate";
 import { runAllValidations, runGpuConsistency, type ValidationCase } from "../engine/validation";
-import type { BenchmarkResult, LayerVisibility, RealtimeTelemetry, SimulationParameters } from "../engine/types";
+import type { BenchmarkResult, LayerVisibility, RealtimeTelemetry, SceneDefinition, SimulationParameters, StormProfile } from "../engine/types";
 
 interface TechDrawerProps {
   open: boolean;
@@ -17,6 +18,8 @@ interface TechDrawerProps {
   cellSize: number;
   webgpuAvailable: boolean;
   vulnerableLabel: string;
+  scene: SceneDefinition;
+  stormProfile: StormProfile;
 }
 
 export default function TechDrawer({
@@ -32,9 +35,13 @@ export default function TechDrawer({
   cellSize,
   webgpuAvailable,
   vulnerableLabel,
+  scene,
+  stormProfile,
 }: TechDrawerProps) {
   const [validations, setValidations] = useState<ValidationCase[] | null>(null);
   const [validationRunning, setValidationRunning] = useState(false);
+  const [surrogateBench, setSurrogateBench] = useState<SurrogatePrecisionBenchmark | null>(null);
+  const [surrogateRunning, setSurrogateRunning] = useState(false);
 
   const handleRunValidations = async () => {
     if (validationRunning) return;
@@ -45,6 +52,16 @@ export default function TechDrawer({
       setValidations(gpuCase ? [...cpuCases, gpuCase] : cpuCases);
     } finally {
       setValidationRunning(false);
+    }
+  };
+
+  const handleRunSurrogateBenchmark = async () => {
+    if (surrogateRunning) return;
+    setSurrogateRunning(true);
+    try {
+      setSurrogateBench(await runSurrogatePrecisionBenchmark(scene, parameters, stormProfile));
+    } finally {
+      setSurrogateRunning(false);
     }
   };
 
@@ -133,6 +150,68 @@ export default function TechDrawer({
             </section>
 
             <section className="drawer-section">
+              <div className="drawer-section-title"><Cpu size={15} />神经代理量化<span>2.28 MB · INT8</span></div>
+              <motion.button
+                id="run-surrogate-benchmark"
+                type="button"
+                className="benchmark-button"
+                onClick={() => void handleRunSurrogateBenchmark()}
+                disabled={surrogateRunning}
+                whileTap={{ scale: 0.985 }}
+              >
+                {surrogateRunning ? <Loader2 size={15} className="benchmark-spinner" /> : <Play size={15} />}
+                {surrogateRunning ? "FP32 vs INT8 实测中…" : "运行 FP32 vs INT8 推理对比"}
+              </motion.button>
+              {surrogateBench ? (
+                <div className="benchmark-results">
+                  {[
+                    {
+                      name: `${surrogateBench.modelName} FP32 (${surrogateBench.fp32SizeMb.toFixed(2)} MB)`,
+                      ms: surrogateBench.fp32Ms,
+                      mae: surrogateBench.testFp32MaeCm,
+                      iou: surrogateBench.testFp32Iou15,
+                      barClass: "surrogate-bench-bar-fp32",
+                    },
+                    {
+                      name: `${surrogateBench.modelName} INT8 (${surrogateBench.int8SizeMb.toFixed(2)} MB)`,
+                      ms: surrogateBench.int8Ms,
+                      mae: surrogateBench.testInt8MaeCm,
+                      iou: surrogateBench.testInt8Iou15,
+                      barClass: "surrogate-bench-bar-int8",
+                    },
+                  ].map((item) => {
+                    const maxMs = Math.max(surrogateBench.fp32Ms, surrogateBench.int8Ms, 0.1);
+                    return (
+                      <div className="benchmark-row" key={item.name}>
+                        <div>
+                          <span>{item.name}</span>
+                          <strong>{item.ms.toFixed(2)} ms</strong>
+                        </div>
+                        <div className="benchmark-track">
+                          <motion.i
+                            className={item.barClass}
+                            initial={{ width: 0 }}
+                            animate={{ width: `${(item.ms / maxMs) * 100}%` }}
+                            transition={{ type: "spring", stiffness: 220, damping: 28 }}
+                          />
+                        </div>
+                        <small>测试集 MAE {item.mae.toFixed(2)} cm · IoU@0.15m {(item.iou * 100).toFixed(1)}%</small>
+                      </div>
+                    );
+                  })}
+                  <div className="speedup-badge surrogate-bench-summary">
+                    相比 120s 数值推演提速 <strong>{surrogateBench.vsNumericSweSpeedup.toFixed(0)}×</strong>
+                    <span> · 体积压缩 {surrogateBench.compressionRatio.toFixed(2)}× · 当前场偏差 {surrogateBench.sceneMaeCm.toFixed(2)} cm</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="benchmark-empty">
+                  FloodResUNet (2.34M) · 8.91→2.28 MB (3.90×) · 测试集 MAE 1.18 cm · IoU 96.4%
+                </div>
+              )}
+            </section>
+
+            <section className="drawer-section">
               <div className="drawer-section-title"><ShieldCheck size={15} />数值验证<span>理论基准</span></div>
               <motion.button
                 id="run-validation"
@@ -153,7 +232,7 @@ export default function TechDrawer({
                         <span>{item.title}</span>
                         <strong>
                           {item.passed ? <Check size={13} /> : <X size={13} />}
-                          {item.passed ? " ✓" : " ✗"}
+                          {item.passed ? "通过" : "未通过"}
                         </strong>
                       </div>
                       <small>

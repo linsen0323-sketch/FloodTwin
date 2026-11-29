@@ -1,0 +1,37 @@
+{
+  "modelName": "FloodResUNet-Tiny",
+  "baseChannels": 32,
+  "paramCount": 2335618,
+  "quantFormat": "qoperator",
+  "excludedFinalRegressionConv": true,
+  "inputShape": [
+    1,
+    8,
+    128,
+    128
+  ],
+  "outputShape": [
+    1,
+    2,
+    128,
+    128
+  ],
+  "fp32": {
+    "depth_mae_cm": 0.3329,
+    "focus_mae_cm": 0.8013,
+    "flux_mae_m2s": 0.05419,
+    "iou_15cm": 0.9849,
+    "cpu_ms": 4.75,
+    "size_mb": 8.914
+  },
+  "int8": {
+    "depth_mae_cm": 1.1766,
+    "focus_mae_cm": 1.3929,
+    "flux_mae_m2s": 0.05419,
+    "iou_15cm": 0.964,
+    "cpu_ms": 3.52,
+    "size_mb": 2.285
+  },
+  "compressionRatio": 3.9,
+  "cpuSpeedup": 1.35
+}

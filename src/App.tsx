@@ -31,6 +31,7 @@ import TelemetryHUD from "./components/TelemetryHUD";
 import { detectSpatialRiskHotspots } from "./engine/aiCommander";
 import { runSolverBenchmark } from "./engine/benchmark";
 import { RECOMMENDED_PLANS } from "./engine/engineeringTools";
+import { predictInterventionDelta, type SurrogateInterventionPreview } from "./engine/floodSurrogate";
 import { downloadFloodReport } from "./engine/report";
 import { getVulnerableLabel, SCENARIO_PRESETS } from "./engine/scenarios";
 import { soundscape } from "./engine/soundscape";
@@ -139,6 +140,7 @@ export default function App() {
   const [showCrossSection, setShowCrossSection] = useState(false);
   const [crossSectionZ, setCrossSectionZ] = useState<number>(simulation.scene.nursingHome.z);
   const [focusTarget, setFocusTarget] = useState<{ x: number; z: number; seq: number } | null>(null);
+  const [surrogatePreview, setSurrogatePreview] = useState<SurrogateInterventionPreview | null>(null);
   const showcaseTimersRef = useRef<number[]>([]);
   const showcaseTokenRef = useRef(0);
   const captureRef = useRef<() => string>(() => "");
@@ -154,6 +156,44 @@ export default function App() {
   useEffect(() => {
     setCrossSectionZ(simulation.scene.nursingHome.z);
   }, [simulation.scene.id, simulation.scene.nursingHome.z]);
+
+  useEffect(() => {
+    if (simulation.engineering.walls.length === 0 && simulation.engineering.pumps.length === 0) {
+      setSurrogatePreview(null);
+      return;
+    }
+    let cancelled = false;
+    const blueprint: EngineeringPlanBlueprint = {
+      walls: simulation.engineering.walls.map((w) => w.points),
+      pumps: simulation.engineering.pumps.map((p) => ({ x: p.x, z: p.z })),
+      shelters: [],
+    };
+    const timer = window.setTimeout(() => {
+      void predictInterventionDelta(
+        simulation.scenarioId,
+        blueprint,
+        simulation.parameters,
+        simulation.stormProfile,
+      )
+        .then((res) => {
+          if (!cancelled) setSurrogatePreview(res);
+        })
+        .catch(() => {
+          if (!cancelled) setSurrogatePreview(null);
+        });
+    }, 90);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    simulation.scenarioId,
+    simulation.engineering.revision,
+    simulation.engineering.walls,
+    simulation.engineering.pumps,
+    simulation.parameters,
+    simulation.stormProfile,
+  ]);
 
   const hotspots = useMemo<AiRiskHotspot[]>(
     () => detectSpatialRiskHotspots(simulation.scene, simulation.getState(), simulation.getEvacuationState()),
@@ -629,6 +669,7 @@ export default function App() {
           showCrossSection={showCrossSection}
           strategies={optimizer.strategies}
           allCandidates={optimizer.all}
+          screeningInfo={optimizer.screeningInfo}
           optimizerStatus={optimizer.status}
           optimizerProgress={optimizer.progress}
           onRequestOptimization={optimizer.run}
@@ -688,6 +729,9 @@ export default function App() {
             fps={simulation.fps}
             stepMs={simulation.stepMs}
             vulnerableLabel={vulnerableLabel}
+            optimizing={optimizer.status === "running"}
+            optimizerProgress={optimizer.progress}
+            surrogatePreview={surrogatePreview}
           />
           <TelemetryHUD
             telemetry={telemetry}
@@ -855,8 +899,8 @@ export default function App() {
               {hoverProbe
                 ? `高程 ${hoverProbe.elevation.toFixed(2)}m · 深 ${hoverProbe.depth.toFixed(2)}m · 速 ${hoverProbe.velocity.toFixed(2)}m/s`
                 : activeTool === "orbit"
-                  ? "左旋转 · 右平移"
-                  : "左施工 · 右旋转"}
+                  ? "左旋转 · 中键平移"
+                  : "左施工 · 右旋/中移"}
             </span>
 
             <div className="dock-separator dock-scale-sep" />
@@ -877,6 +921,8 @@ export default function App() {
           cellSize={simulation.scene.grid.cellSize}
           webgpuAvailable={simulation.webgpuAvailable}
           vulnerableLabel={vulnerableLabel}
+          scene={simulation.scene}
+          stormProfile={simulation.stormProfile}
         />
       </main>
     </MotionConfig>

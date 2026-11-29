@@ -113,6 +113,23 @@ function terrainElevationAt(scene: SceneDefinition, x: number, z: number): numbe
   return scene.terrain[row * scene.grid.width + column];
 }
 
+function sampleTerrainBilinear(scene: SceneDefinition, x: number, z: number): number {
+  const { width, height, cellSize } = scene.grid;
+  const gx = Math.max(0, Math.min(width - 1.0001, x / cellSize + (width - 1) / 2));
+  const gz = Math.max(0, Math.min(height - 1.0001, z / cellSize + (height - 1) / 2));
+  const col0 = Math.floor(gx);
+  const row0 = Math.floor(gz);
+  const col1 = Math.min(width - 1, col0 + 1);
+  const row1 = Math.min(height - 1, row0 + 1);
+  const fx = gx - col0;
+  const fz = gz - row0;
+  const h00 = scene.terrain[row0 * width + col0];
+  const h10 = scene.terrain[row0 * width + col1];
+  const h01 = scene.terrain[row1 * width + col0];
+  const h11 = scene.terrain[row1 * width + col1];
+  return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
+}
+
 function gridCellAt(scene: SceneDefinition, x: number, z: number): number {
   const column = Math.max(0, Math.min(scene.grid.width - 1, Math.round(x / scene.grid.cellSize + (scene.grid.width - 1) / 2)));
   const row = Math.max(0, Math.min(scene.grid.height - 1, Math.round(z / scene.grid.cellSize + (scene.grid.height - 1) / 2)));
@@ -400,11 +417,19 @@ export default function Scene3D({
     controls.target.set(0, 5.5, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.065;
+    controls.screenSpacePanning = false;
+    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: null };
     controls.minDistance = 24;
     controls.maxDistance = 240;
     controls.maxPolarAngle = Math.PI / 2.02;
     controls.minPolarAngle = 0.12;
     controls.update();
+
+    const preventMiddleAutoscroll = (event: MouseEvent) => {
+      if (event.button === 1) event.preventDefault();
+    };
+    renderer.domElement.addEventListener("mousedown", preventMiddleAutoscroll);
+    renderer.domElement.addEventListener("auxclick", preventMiddleAutoscroll);
 
     const initialPose = computePresetPose(scene, "aerial");
     let flyActive = true;
@@ -998,48 +1023,89 @@ export default function Scene3D({
       pumpVortexPoints = null;
 
       const currentEngineering = propsRef.current.engineering;
-      const wallCellCount = currentEngineering.walls.reduce((sum, wall) => sum + wall.cells.length, 0);
-      if (wallCellCount) {
+      const bagPlacements: Array<{ x: number; z: number; baseY: number; rotY: number; seed: number }> = [];
+      for (const wall of currentEngineering.walls) {
+        if (!wall.points.length) continue;
+        const segments: Array<{ a: Point2; b: Point2 }> =
+          wall.points.length === 1
+            ? [{ a: { x: wall.points[0].x - 0.5, z: wall.points[0].z }, b: { x: wall.points[0].x + 0.5, z: wall.points[0].z } }]
+            : wall.points.slice(1).map((b, idx) => ({ a: wall.points[idx], b }));
+        let wallSeed = 0;
+        for (const seg of segments) {
+          const dx = seg.b.x - seg.a.x;
+          const dz = seg.b.z - seg.a.z;
+          const len = Math.hypot(dx, dz);
+          const steps = Math.max(1, Math.round(len / 0.84));
+          const rotY = len > 1e-4 ? -Math.atan2(dz, dx) : 0;
+          for (let s = 0; s <= steps; s += 1) {
+            if (s === steps && wall.points.length > 1 && seg !== segments[segments.length - 1]) continue;
+            const ratio = steps === 0 ? 0.5 : s / steps;
+            const x = seg.a.x + dx * ratio;
+            const z = seg.a.z + dz * ratio;
+            const cell = gridCellAt(scene, x, z);
+            if (scene.buildingHeights[cell] > 0) continue;
+            bagPlacements.push({
+              x,
+              z,
+              baseY: sampleTerrainBilinear(scene, x, z),
+              rotY,
+              seed: wallSeed++,
+            });
+          }
+        }
+      }
+
+      if (bagPlacements.length > 0) {
         const sandbags = new THREE.InstancedMesh(
-          new THREE.BoxGeometry(0.92, 0.28, 0.68),
-          new THREE.MeshStandardMaterial({ color: "#D6B77E", roughness: 0.88, metalness: 0.04 }),
-          wallCellCount * 4,
+          new RoundedBoxGeometry(0.84, 0.24, 0.68, 2, 0.08),
+          new THREE.MeshStandardMaterial({ color: "#FFFFFF", roughness: 0.88, metalness: 0.03 }),
+          bagPlacements.length * 4,
         );
         const capStripe = new THREE.InstancedMesh(
-          new THREE.BoxGeometry(0.94, 0.08, 0.32),
+          new RoundedBoxGeometry(0.86, 0.07, 0.34, 2, 0.025),
           new THREE.MeshStandardMaterial({
             color: "#E57A16",
             emissive: new THREE.Color("#D97706"),
             emissiveIntensity: 0.25,
-            roughness: 0.5,
+            roughness: 0.48,
           }),
-          wallCellCount,
+          bagPlacements.length,
         );
+        const burlapPalette = ["#D9BF8C", "#CFAF78", "#E0C99B", "#C7A66E"].map((c) => new THREE.Color(c));
+        const courseScaleZ = [1.08, 0.96, 0.84, 0.72];
         const transform = new THREE.Object3D();
         let instance = 0;
         let capIdx = 0;
-        for (const wall of currentEngineering.walls) {
-          for (const cell of wall.cells) {
-            const column = cell % scene.grid.width;
-            const row = Math.floor(cell / scene.grid.width);
-            const x = (column - (scene.grid.width - 1) / 2) * scene.grid.cellSize;
-            const z = (row - (scene.grid.height - 1) / 2) * scene.grid.cellSize;
-            for (let layer = 0; layer < 4; layer += 1) {
-              transform.position.set(x + (layer % 2 ? 0.07 : -0.05), scene.terrain[cell] - 1.05 + layer * 0.3, z);
-              transform.rotation.set(0, (cell + layer) % 2 ? 0.1 : -0.1, 0);
-              transform.scale.set(1, 1, 1);
-              transform.updateMatrix();
-              sandbags.setMatrixAt(instance, transform.matrix);
-              instance += 1;
-            }
-            transform.position.set(x, scene.terrain[cell] + 0.05, z);
-            transform.rotation.set(0, 0, 0);
+        for (const p of bagPlacements) {
+          const tx = Math.cos(p.rotY);
+          const tz = -Math.sin(p.rotY);
+          for (let layer = 0; layer < 4; layer += 1) {
+            const stagger = layer % 2 ? 0.18 : -0.18;
+            transform.position.set(
+              p.x + tx * stagger,
+              p.baseY + 0.10 + layer * 0.22,
+              p.z + tz * stagger,
+            );
+            transform.rotation.set(0, p.rotY + (((p.seed + layer) % 3) - 1) * 0.03, 0);
+            transform.scale.set(1, 1, courseScaleZ[layer]);
             transform.updateMatrix();
-            capStripe.setMatrixAt(capIdx++, transform.matrix);
+            sandbags.setMatrixAt(instance, transform.matrix);
+            sandbags.setColorAt(instance, burlapPalette[(p.seed + layer) % burlapPalette.length]);
+            instance += 1;
           }
+          transform.position.set(p.x, p.baseY + 0.96, p.z);
+          transform.rotation.set(0, p.rotY, 0);
+          transform.scale.set(1, 1, 1);
+          transform.updateMatrix();
+          capStripe.setMatrixAt(capIdx++, transform.matrix);
         }
+        sandbags.instanceMatrix.needsUpdate = true;
+        if (sandbags.instanceColor) sandbags.instanceColor.needsUpdate = true;
+        capStripe.instanceMatrix.needsUpdate = true;
         sandbags.castShadow = true;
         sandbags.receiveShadow = true;
+        capStripe.castShadow = true;
+        capStripe.receiveShadow = true;
         engineeringGroup.add(sandbags, capStripe);
       }
 
@@ -1319,7 +1385,7 @@ export default function Scene3D({
       const positions = new Float32Array(wallPoints.length * 3);
       wallPoints.forEach((point, index) => {
         positions[index * 3] = point.x;
-        positions[index * 3 + 1] = terrainElevationAt(scene, point.x, point.z) + 1.35;
+        positions[index * 3 + 1] = sampleTerrainBilinear(scene, point.x, point.z) + 0.45;
         positions[index * 3 + 2] = point.z;
       });
       wallPreviewGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -1537,7 +1603,8 @@ export default function Scene3D({
 
       controls.update();
       controls.mouseButtons.LEFT = currentProps.activeTool === "orbit" ? THREE.MOUSE.ROTATE : null;
-      controls.mouseButtons.RIGHT = currentProps.activeTool === "orbit" ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+      controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
+      controls.mouseButtons.RIGHT = currentProps.activeTool === "orbit" ? null : THREE.MOUSE.ROTATE;
       renderer.domElement.style.cursor = currentProps.activeTool === "orbit" ? "grab" : "crosshair";
 
       // 智能视线遮挡建筑透视隐身 (Smart X-Ray Occlusion Fade：仅近景/低俯仰聚焦触发，保持默认鸟瞰完整实景建筑)
@@ -1689,16 +1756,6 @@ export default function Scene3D({
 
       const state = currentProps.getState();
       if (currentProps.engineering.revision !== previousEngineeringRevision) {
-        const terrainPositions = terrainGeometry.getAttribute("position").array as Float32Array;
-        for (let index = 0; index < scene.terrain.length; index += 1) terrainPositions[index * 3 + 1] = scene.terrain[index];
-        terrainGeometry.getAttribute("position").needsUpdate = true;
-        terrainGeometry.computeVertexNormals();
-        plinth.updateStrataTerrain(scene);
-        world.remove(contourLines);
-        contourLines.geometry.dispose();
-        (contourLines.material as THREE.Material).dispose();
-        contourLines = createContourLines(scene, currentProps.visualStyle);
-        world.add(contourLines);
         rebuildEngineeringVisuals();
         previousEngineeringRevision = currentProps.engineering.revision;
         previousStep = -1;
@@ -2086,6 +2143,8 @@ export default function Scene3D({
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       controls.removeEventListener("start", cancelFly);
+      renderer.domElement.removeEventListener("mousedown", preventMiddleAutoscroll);
+      renderer.domElement.removeEventListener("auxclick", preventMiddleAutoscroll);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);

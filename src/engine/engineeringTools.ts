@@ -83,7 +83,6 @@ function rasterizeWall(scene: SceneDefinition, store: EngineeringStore, points: 
       if (store.baseline.buildingMask[index] || cells.has(index)) continue;
       cells.add(index);
       if (!scene.buildingMask[index]) {
-        scene.terrain[index] += 1.25;
         scene.buildingMask[index] = 1;
       }
     }

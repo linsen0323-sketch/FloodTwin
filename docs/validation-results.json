@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-22T08:42:42.763Z",
+  "generatedAt": "2026-11-22T09:12:08.268Z",
   "parameters": {
     "rainIntensityMmH": 120,
     "runoffMultiplier": 5.5,
@@ -21,7 +21,7 @@
       "threshold": 0.0001,
       "passed": true,
       "detail": "60 s 后 max|η−1|=5.07e-7 m，max|v|=1.77e-6 m/s",
-      "elapsedMs": 174.39210000000003
+      "elapsedMs": 229.7922
     },
     {
       "id": "mass-conservation",
@@ -31,7 +31,7 @@
       "threshold": 0.0001,
       "passed": true,
       "detail": "V₀=317.8973 m³ → V₆₀=317.8973 m³，相对误差 4.77e-8",
-      "elapsedMs": 172.2573
+      "elapsedMs": 216.6999
     },
     {
       "id": "dam-break-stoker",
@@ -41,7 +41,7 @@
       "threshold": 0.15,
       "passed": true,
       "detail": "t=4 s 第 1 行 L1 相对误差 13.53%（hL=1.0m, hR=0.1m）",
-      "elapsedMs": 14.346499999999992
+      "elapsedMs": 18.579600000000028
     }
   ],
   "scenarios": [
@@ -61,7 +61,7 @@
         "wallLength": 0,
         "pumps": 0,
         "shelters": 0,
-        "computeMs": 2361.1347,
+        "computeMs": 3297.3912,
         "probe": {
           "focusPeak": {
             "x": 0,
@@ -94,7 +94,7 @@
           "focusVolumeCutPct": 17,
           "maxDangerCoverage": 0.3911879761169446,
           "deployMinutes": 10.4,
-          "computeMs": 2000.4123
+          "computeMs": 4066.6566000000003
         },
         {
           "id": "recommended-defense",
@@ -108,7 +108,7 @@
           "focusVolumeCutPct": 21,
           "maxDangerCoverage": 0.3926431080801819,
           "deployMinutes": 18.3,
-          "computeMs": 2018.0448000000015
+          "computeMs": 4008.7475000000013
         },
         {
           "id": "pareto-zero-casualty",
@@ -122,7 +122,7 @@
           "focusVolumeCutPct": 21,
           "maxDangerCoverage": 0.3926972097829831,
           "deployMinutes": 21,
-          "computeMs": 1998.8051
+          "computeMs": 4030.1132
         },
         {
           "id": "gen-throat-intercept",
@@ -136,21 +136,7 @@
           "focusVolumeCutPct": 9,
           "maxDangerCoverage": 0.39081247857387724,
           "deployMinutes": 7.1,
-          "computeMs": 2247.9055000000008
-        },
-        {
-          "id": "gen-shelter-only",
-          "title": "仅避难疏导（自动生成）",
-          "paretoRank": 0,
-          "paretoScore": 10.6,
-          "lifeRisk": 122,
-          "peakTrapped": 61,
-          "peakTrappedVulnerable": 61,
-          "focusPeakDepth": 0.3356786656485106,
-          "focusVolumeCutPct": 0,
-          "maxDangerCoverage": 0.39025058195262224,
-          "deployMinutes": 4.5,
-          "computeMs": 2184.4692000000014
+          "computeMs": 4429.013999999999
         },
         {
           "id": "gen-hotspot-pumps",
@@ -164,12 +150,12 @@
           "focusVolumeCutPct": 4,
           "maxDangerCoverage": 0.39025058195262224,
           "deployMinutes": 12,
-          "computeMs": 2252.892099999999
+          "computeMs": 4367.970300000001
         },
         {
           "id": "max-drainage-surge",
           "title": "方案 B｜主沟导流 + 四泵强排",
-          "paretoRank": 1,
+          "paretoRank": 2,
           "paretoScore": 27.8,
           "lifeRisk": 118,
           "peakTrapped": 59,
@@ -178,7 +164,21 @@
           "focusVolumeCutPct": 19,
           "maxDangerCoverage": 0.393103448275862,
           "deployMinutes": 24.9,
-          "computeMs": 2031.3591999999999
+          "computeMs": 3989.9368000000004
+        },
+        {
+          "id": "gen-shelter-only",
+          "title": "仅避难疏导（自动生成）",
+          "paretoRank": 2,
+          "paretoScore": 10.6,
+          "lifeRisk": 122,
+          "peakTrapped": 61,
+          "peakTrappedVulnerable": 61,
+          "focusPeakDepth": 0.3356786656485106,
+          "focusVolumeCutPct": 0,
+          "maxDangerCoverage": 0.39025058195262224,
+          "deployMinutes": 4.5,
+          "computeMs": 4333.9323
         }
       ],
       "top3": [
@@ -209,16 +209,16 @@
           "expectedDepthDrop": "↓ 0.07 m"
         },
         {
-          "id": "gen-shelter-only",
+          "id": "gen-throat-intercept",
           "badge": "最快部署",
-          "title": "仅避难疏导（自动生成）",
-          "paretoScore": 10.6,
+          "title": "咽喉截流（自动生成）",
+          "paretoScore": 26.8,
           "paretoRank": 0,
-          "lifeRisk": 122,
-          "focusPeakDepth": 0.3356786656485106,
-          "deployMinutes": 4.5,
-          "focusVolumeCutPct": 0,
-          "expectedTrappedDrop": "↑ 5%",
+          "lifeRisk": 116,
+          "focusPeakDepth": 0.3342598774390339,
+          "deployMinutes": 7.1,
+          "focusVolumeCutPct": 9,
+          "expectedTrappedDrop": "↓ 0%",
           "expectedDepthDrop": "↓ 0.00 m"
         }
       ]
@@ -239,7 +239,7 @@
         "wallLength": 0,
         "pumps": 0,
         "shelters": 0,
-        "computeMs": 2169.2906000000003,
+        "computeMs": 4283.4693999999945,
         "probe": {
           "focusPeak": {
             "x": -10,
@@ -272,7 +272,7 @@
           "focusVolumeCutPct": 38,
           "maxDangerCoverage": 3.290129611166501,
           "deployMinutes": 16,
-          "computeMs": 2066.7674000000006
+          "computeMs": 4169.272199999999
         },
         {
           "id": "gen-throat-intercept",
@@ -286,12 +286,12 @@
           "focusVolumeCutPct": 20,
           "maxDangerCoverage": 3.3178500331785004,
           "deployMinutes": 7.1,
-          "computeMs": 2054.3018999999986
+          "computeMs": 4072.989300000001
         },
         {
           "id": "recommended-defense",
           "title": "专家推荐防线",
-          "paretoRank": 0,
+          "paretoRank": 1,
           "paretoScore": 34.9,
           "lifeRisk": 87,
           "peakTrapped": 54,
@@ -300,21 +300,7 @@
           "focusVolumeCutPct": 33,
           "maxDangerCoverage": 3.2954620955418243,
           "deployMinutes": 12.9,
-          "computeMs": 1989.1669000000002
-        },
-        {
-          "id": "gen-shelter-only",
-          "title": "仅避难疏导（自动生成）",
-          "paretoRank": 0,
-          "paretoScore": 16.6,
-          "lifeRisk": 89,
-          "peakTrapped": 51,
-          "peakTrappedVulnerable": 38,
-          "focusPeakDepth": 0.21404405966428433,
-          "focusVolumeCutPct": 0,
-          "maxDangerCoverage": 3.340402969247084,
-          "deployMinutes": 4.5,
-          "computeMs": 2138.541100000002
+          "computeMs": 4070.950899999996
         },
         {
           "id": "surge-trench-pump",
@@ -328,7 +314,21 @@
           "focusVolumeCutPct": 3,
           "maxDangerCoverage": 3.3395299429026695,
           "deployMinutes": 16.9,
-          "computeMs": 1987.2985999999983
+          "computeMs": 4120.3606
+        },
+        {
+          "id": "gen-shelter-only",
+          "title": "仅避难疏导（自动生成）",
+          "paretoRank": 1,
+          "paretoScore": 16.6,
+          "lifeRisk": 89,
+          "peakTrapped": 51,
+          "peakTrappedVulnerable": 38,
+          "focusPeakDepth": 0.21404405966428433,
+          "focusVolumeCutPct": 0,
+          "maxDangerCoverage": 3.340402969247084,
+          "deployMinutes": 4.5,
+          "computeMs": 4386.456600000005
         },
         {
           "id": "gen-hotspot-pumps",
@@ -342,12 +342,12 @@
           "focusVolumeCutPct": 1,
           "maxDangerCoverage": 3.340402969247084,
           "deployMinutes": 12,
-          "computeMs": 2118.650099999999
+          "computeMs": 4292.051500000001
         },
         {
           "id": "agile-metro-gate",
           "title": "方案 C｜地铁口防淹 + 北坡避难",
-          "paretoRank": 1,
+          "paretoRank": 2,
           "paretoScore": 9.6,
           "lifeRisk": 91,
           "peakTrapped": 51,
@@ -356,7 +356,7 @@
           "focusVolumeCutPct": 0,
           "maxDangerCoverage": 3.33665008291874,
           "deployMinutes": 8.2,
-          "computeMs": 2051.0649999999987
+          "computeMs": 4099.909700000004
         }
       ],
       "top3": [
@@ -374,30 +374,17 @@
           "expectedDepthDrop": "↓ 0.08 m"
         },
         {
-          "id": "recommended-defense",
-          "badge": "极限压峰",
-          "title": "专家推荐防线",
-          "paretoScore": 34.9,
-          "paretoRank": 0,
-          "lifeRisk": 87,
-          "focusPeakDepth": 0.13993735850165132,
-          "deployMinutes": 12.9,
-          "focusVolumeCutPct": 33,
-          "expectedTrappedDrop": "↑ 7%",
-          "expectedDepthDrop": "↓ 0.07 m"
-        },
-        {
-          "id": "gen-shelter-only",
+          "id": "gen-throat-intercept",
           "badge": "最快部署",
-          "title": "仅避难疏导（自动生成）",
-          "paretoScore": 16.6,
+          "title": "咽喉截流（自动生成）",
+          "paretoScore": 54.7,
           "paretoRank": 0,
-          "lifeRisk": 89,
-          "focusPeakDepth": 0.21404405966428433,
-          "deployMinutes": 4.5,
-          "focusVolumeCutPct": 0,
-          "expectedTrappedDrop": "↑ 10%",
-          "expectedDepthDrop": "↓ 0.00 m"
+          "lifeRisk": 81,
+          "focusPeakDepth": 0.16800712439734922,
+          "deployMinutes": 7.1,
+          "focusVolumeCutPct": 20,
+          "expectedTrappedDrop": "↓ 0%",
+          "expectedDepthDrop": "↓ 0.05 m"
         }
       ]
     },
@@ -417,7 +404,7 @@
         "wallLength": 0,
         "pumps": 0,
         "shelters": 0,
-        "computeMs": 2571.818500000001,
+        "computeMs": 5208.209400000007,
         "probe": {
           "focusPeak": {
             "x": -2,
@@ -450,7 +437,7 @@
           "focusVolumeCutPct": 0,
           "maxDangerCoverage": 5.530632741881487,
           "deployMinutes": 6,
-          "computeMs": 2582.8561000000045
+          "computeMs": 5415.790000000008
         },
         {
           "id": "gen-throat-intercept",
@@ -464,7 +451,7 @@
           "focusVolumeCutPct": 49,
           "maxDangerCoverage": 5.483676342428103,
           "deployMinutes": 7.1,
-          "computeMs": 2495.5458999999973
+          "computeMs": 4955.633799999996
         },
         {
           "id": "agile-campus-refuge",
@@ -478,7 +465,7 @@
           "focusVolumeCutPct": -4,
           "maxDangerCoverage": 5.491484511197533,
           "deployMinutes": 10.5,
-          "computeMs": 3398.077799999999
+          "computeMs": 6931.955900000001
         },
         {
           "id": "gen-hotspot-pumps",
@@ -492,7 +479,7 @@
           "focusVolumeCutPct": 4,
           "maxDangerCoverage": 5.537328423167057,
           "deployMinutes": 13.5,
-          "computeMs": 2478.4126000000033
+          "computeMs": 4782.280700000003
         },
         {
           "id": "surge-creek-channel",
@@ -506,7 +493,7 @@
           "focusVolumeCutPct": 2,
           "maxDangerCoverage": 5.428859737638748,
           "deployMinutes": 18.8,
-          "computeMs": 2505.5843999999997
+          "computeMs": 5176.856499999994
         },
         {
           "id": "pareto-valley-divert",
@@ -520,12 +507,12 @@
           "focusVolumeCutPct": -158,
           "maxDangerCoverage": 5.459307010475423,
           "deployMinutes": 17.6,
-          "computeMs": 2924.666400000002
+          "computeMs": 6003.766499999998
         },
         {
           "id": "recommended-defense",
           "title": "专家推荐防线",
-          "paretoRank": 1,
+          "paretoRank": 2,
           "paretoScore": 17.5,
           "lifeRisk": 32,
           "peakTrapped": 23,
@@ -534,7 +521,7 @@
           "focusVolumeCutPct": -137,
           "maxDangerCoverage": 5.464554242749731,
           "deployMinutes": 13.2,
-          "computeMs": 3833.390400000004
+          "computeMs": 7785.833800000008
         }
       ],
       "top3": [
@@ -566,7 +553,7 @@
         },
         {
           "id": "agile-campus-refuge",
-          "badge": "最快部署",
+          "badge": "均衡备选",
           "title": "方案 C｜双翼避难 + 咽喉截流",
           "paretoScore": 79.9,
           "paretoRank": 0,
