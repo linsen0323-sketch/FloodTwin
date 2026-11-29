@@ -39,7 +39,7 @@
 
 ## ④ 怎么用（5 步快速上手）
 
-> 🎬 **全流程实机演示视频（2K 60fps 双语解说）**：[点击前往 B 站观看《洪盾 · FloodTwin》实机演示](https://www.bilibili.com/video/BV1M81jzoE7v/)
+> 🎬 **全流程实机演示视频**：[点击前往 B 站观看《洪盾 · FloodTwin》实机演示](https://www.bilibili.com/video/BV1M81jzoE7v/)
 
 1. **一键看五幕演练大片**：进入页面后直接点击右上角 **「一键演练」**，全自动观看 *极端暴雨注入 → 断面锁定基准 → AI 多 Worker 物理寻优落子 → 同参数复演对比* 完整闭环（可点击右上角喇叭开启 WebAudio 实时雨声雷暴音效）。
 2. **召唤「AI 指挥官」（或按 `Ctrl+K`）**：
