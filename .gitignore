@@ -19,4 +19,5 @@ __pycache__/
 *.py[cod]
 public/ort/
 demo/*.mp4
+demo/*.zip
 

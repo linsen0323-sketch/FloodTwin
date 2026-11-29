@@ -1,6 +1,5 @@
 # 《洪盾 · FloodTwin》—— 物理感知 AI 智能体 × WebGPU 二维浅水方程 3D 防汛决策沙盘
 
-> **推荐发帖标题**：`【Hack4Good】洪盾 FloodTwin：端侧 INT8 神经代理 × WebGPU 二维浅水方程 3D 防汛推演与帕累托决策沙盘`  
 > **参赛赛道**：2026 Qoder 高校创造力大赛 · Hack4Good 技术向善  
 > **在线体验**：[https://floodtwin-a7modoxh3xq.qoder.zone/](https://floodtwin-a7modoxh3xq.qoder.zone/)  
 > **开源仓库**：[https://github.com/linsen0323-sketch/FloodTwin](https://github.com/linsen0323-sketch/FloodTwin)（[INT8 神经代理训练与量化技术文档](ml/flood_surrogate/README.md)）  
